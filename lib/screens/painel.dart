@@ -5,7 +5,6 @@ import '../controller.dart';
 import '../models.dart';
 import '../rota.dart';
 import 'avisos.dart';
-import 'folhas.dart';
 
 const _raio = 2000; // metros considerados "próximo"
 
