@@ -1,9 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../controller.dart';
 import '../repo.dart';
 import 'folhas.dart';
+
+/// Chave gratuita do CARTO (estilo com menos detalhes). Vazia: usa o mapa
+/// padrão do OpenStreetMap.
+const cartoKey = String.fromEnvironment('CARTO_KEY', defaultValue: '');
+
+String urlDoMapa(bool escuro) => cartoKey.isEmpty
+    ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+    : 'https://basemaps.cartocdn.com/rastertiles/'
+        '${escuro ? 'dark_all' : 'light_all'}/{z}/{x}/{y}.png?key=$cartoKey';
 
 class TelaMapa extends StatefulWidget {
   const TelaMapa(this.c, {super.key});
@@ -17,6 +27,18 @@ class _TelaMapaState extends State<TelaMapa> {
   final _mapa = MapController();
   bool _pronto = false;
   bool _centrado = false;
+  bool _escuro = true;
+
+  Future<void> _carregarTema() async {
+    final p = await SharedPreferences.getInstance();
+    if (mounted) setState(() => _escuro = p.getBool('mapa_escuro') ?? true);
+  }
+
+  Future<void> _trocarTema() async {
+    setState(() => _escuro = !_escuro);
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('mapa_escuro', _escuro);
+  }
 
   AppController get c => widget.c;
 
@@ -41,6 +63,7 @@ class _TelaMapaState extends State<TelaMapa> {
   void initState() {
     super.initState();
     c.addListener(_primeiraPosicao);
+    _carregarTema();
   }
 
   @override
@@ -70,9 +93,11 @@ class _TelaMapaState extends State<TelaMapa> {
           ),
           children: [
             TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              key: ValueKey(_escuro),
+              urlTemplate: urlDoMapa(_escuro),
               userAgentPackageName: 'br.com.bikewaze.bike_waze',
-              tileBuilder: darkModeTileBuilder,
+              tileBuilder:
+                  _escuro && cartoKey.isEmpty ? darkModeTileBuilder : null,
             ),
             MarkerLayer(
               markers: [
@@ -120,7 +145,9 @@ class _TelaMapaState extends State<TelaMapa> {
               ],
             ),
             const SimpleAttributionWidget(
-              source: Text('OpenStreetMap contributors'),
+              source: Text(cartoKey == ''
+                  ? 'OpenStreetMap contributors'
+                  : 'OpenStreetMap contributors, CARTO'),
               alignment: Alignment.topRight,
             ),
           ],
@@ -151,6 +178,16 @@ class _TelaMapaState extends State<TelaMapa> {
               ),
             ),
           ),
+        Positioned(
+          right: 16,
+          bottom: 164,
+          child: FloatingActionButton(
+            heroTag: 'tema',
+            tooltip: _escuro ? 'Mapa claro' : 'Mapa escuro',
+            onPressed: _trocarTema,
+            child: Icon(_escuro ? Icons.light_mode : Icons.dark_mode),
+          ),
+        ),
         Positioned(
           right: 16,
           bottom: 96,
