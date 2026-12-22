@@ -6,12 +6,14 @@ import 'package:latlong2/latlong.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../ajustes.dart';
+import '../bairros.dart';
 import '../controller.dart';
 import '../models.dart';
 import '../repo.dart';
 import '../rota.dart';
 import 'balao.dart';
 import 'busca.dart';
+import 'chat.dart';
 import 'config.dart';
 import 'folhas.dart';
 import 'navegacao.dart';
@@ -60,6 +62,32 @@ class _TelaMapaState extends State<TelaMapa> {
   final _alertados = <String>{};
   String? _aberto; // alerta com o balão de votos aberto
 
+  List<Bairro> _bairros = [];
+  LatLng? _bairrosDe;
+  DateTime _bairrosTentativa = DateTime(2000);
+  bool _buscandoBairros = false;
+
+  Future<void> _carregarBairros(LatLng p) async {
+    if (_buscandoBairros || !ajustes.verBairros || mapaSemBlocos) return;
+    final de = _bairrosDe;
+    if (de != null && const Distance()(de, p) < 3000) return;
+    if (DateTime.now().difference(_bairrosTentativa).inSeconds < 60) return;
+    _buscandoBairros = true;
+    _bairrosTentativa = DateTime.now();
+    try {
+      final lista = await carregarBairros(p);
+      if (mounted) {
+        setState(() {
+          _bairros = lista;
+          _bairrosDe = p;
+        });
+      }
+    } catch (_) {
+      // sem internet ou serviço ocupado: tenta de novo depois de 1 minuto
+    }
+    _buscandoBairros = false;
+  }
+
   AppController get c => widget.c;
 
   @override
@@ -92,6 +120,7 @@ class _TelaMapaState extends State<TelaMapa> {
     final p = c.posicao;
     if (p == null || !mounted) return;
     _alertarProximos(p);
+    _carregarBairros(p);
     if (!_pronto) return;
     if (!_centrado) {
       _centrado = true;
@@ -268,6 +297,7 @@ class _TelaMapaState extends State<TelaMapa> {
                     'ver_entregadores',
                     ajustes.verEntregadores
                   ),
+                  ('Chats de bairro', 'ver_bairros', ajustes.verBairros),
                   ('Mapa escuro', 'mapa_escuro', ajustes.mapaEscuro),
                 ])
                   SwitchListTile(
@@ -456,6 +486,32 @@ class _TelaMapaState extends State<TelaMapa> {
                 borderColor: Colors.white,
                 color: const Color(0xFF2979FF)),
           ]),
+        if (ajustes.verBairros && !_navegando)
+          Builder(builder: (context) {
+            // só desenha os ícones visíveis e com o mapa aproximado
+            final camera = MapCamera.of(context);
+            if (camera.zoom < 12.5) return const SizedBox.shrink();
+            return MarkerLayer(rotate: true, markers: [
+              for (final b in _bairros)
+                if (camera.visibleBounds.contains(b.centro))
+                  Marker(
+                    point: b.centro,
+                    width: 40,
+                    height: 40,
+                    child: GestureDetector(
+                      onTap: () => abrirChat(context, c, b),
+                      child: Tooltip(
+                        message: 'Chat de ${b.nome}',
+                        child: const CircleAvatar(
+                          backgroundColor: Color(0xFF6A1B9A),
+                          child:
+                              Icon(Icons.forum, size: 20, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+            ]);
+          }),
         MarkerLayer(
           rotate: true,
           markers: [

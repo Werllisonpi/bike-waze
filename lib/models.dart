@@ -171,3 +171,13 @@ class Pedalada {
 String textoMetros(double m) => m < 1000
     ? '${(m / 10).round() * 10} m'
     : '${(m / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
+
+class Mensagem {
+  const Mensagem(
+      this.id, this.usuarioId, this.autor, this.texto, this.criadoEm);
+  final String id;
+  final String usuarioId;
+  final String autor;
+  final String texto;
+  final DateTime criadoEm;
+}

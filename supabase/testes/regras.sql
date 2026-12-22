@@ -93,6 +93,26 @@ select esperar((select status from avisos where id = '10000000-0000-0000-0000-00
 set app.uid = '00000000-0000-0000-0000-00000000000e';
 select deve_falhar($q$insert into confirmacoes values ('10000000-0000-0000-0000-000000000009', auth.uid(), 'confirmado')$q$, 'alerta removido não recebe votos');
 
+-- chat de bairro
+reset role;
+set role authenticated;
+set app.uid = '00000000-0000-0000-0000-00000000000a';
+insert into mensagens (bairro_id, texto) values (1, 'oi');
+select deve_falhar($q$insert into mensagens (bairro_id, texto) values (1, 'de novo')$q$, 'limite de envio');
+select deve_falhar($q$insert into mensagens (bairro_id, usuario_id, texto) values (1, '00000000-0000-0000-0000-00000000000b', 'x')$q$, 'não escreve em nome de outro');
+set app.uid = '00000000-0000-0000-0000-00000000000b';
+select esperar((select count(*) from mensagens) = 1, 'B lê a mensagem de A');
+delete from mensagens;
+select esperar((select count(*) from mensagens) = 1, 'B não apaga mensagem de A');
+select deve_falhar('update mensagens set oculta = true', 'não esconde direto');
+insert into denuncias (mensagem_id) select id from mensagens;
+set app.uid = '00000000-0000-0000-0000-00000000000c';
+insert into denuncias (mensagem_id) select id from mensagens;
+select esperar((select count(*) from mensagens) = 1, 'duas denúncias não escondem');
+set app.uid = '00000000-0000-0000-0000-00000000000d';
+insert into denuncias (mensagem_id) select id from mensagens;
+select esperar((select count(*) from mensagens) = 0, 'três denúncias escondem');
+
 -- posição antiga fica invisível
 reset role;
 update localizacoes set compartilhando = true, latitude = 1, longitude = 1;

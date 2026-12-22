@@ -19,6 +19,15 @@ abstract class Repo {
   Future<void> salvarNome(String nome);
   void ouvir(void Function() aoMudar);
   Future<void> fechar();
+
+  /// Mensagens do bairro, da mais nova para a mais antiga.
+  Future<List<Mensagem>> mensagens(int bairroId);
+  Future<void> enviarMensagem(int bairroId, String texto);
+  Future<void> apagarMensagem(String id);
+  Future<void> denunciar(String id);
+
+  /// Devolve a função que encerra a escuta.
+  Future<void> Function() ouvirBairro(int bairroId, void Function() aoMudar);
 }
 
 class SupabaseRepo implements Repo {
@@ -126,6 +135,70 @@ class SupabaseRepo implements Repo {
       .timeout(const Duration(seconds: 10));
 
   @override
+  Future<List<Mensagem>> mensagens(int bairroId) async {
+    final desde = DateTime.now().toUtc().subtract(const Duration(days: 7));
+    final linhas = await client
+        .from('mensagens')
+        .select('id, usuario_id, texto, criado_em, '
+            'usuarios!mensagens_usuario_id_fkey(nome)')
+        .eq('bairro_id', bairroId)
+        .gte('criado_em', desde.toIso8601String())
+        .order('criado_em', ascending: false)
+        .limit(50)
+        .timeout(const Duration(seconds: 10));
+    return [
+      for (final m in linhas)
+        Mensagem(
+          m['id'] as String,
+          m['usuario_id'] as String,
+          (m['usuarios'] as Map?)?['nome'] as String? ?? 'Ciclista',
+          m['texto'] as String,
+          DateTime.parse(m['criado_em'] as String).toLocal(),
+        )
+    ];
+  }
+
+  @override
+  Future<void> enviarMensagem(int bairroId, String texto) => client
+      .from('mensagens')
+      .insert({'bairro_id': bairroId, 'usuario_id': usuarioId, 'texto': texto})
+      .timeout(const Duration(seconds: 10));
+
+  @override
+  Future<void> apagarMensagem(String id) => client
+      .from('mensagens')
+      .delete()
+      .eq('id', id)
+      .timeout(const Duration(seconds: 10));
+
+  @override
+  Future<void> denunciar(String id) async {
+    try {
+      await client
+          .from('denuncias')
+          .insert({'mensagem_id': id, 'usuario_id': usuarioId}).timeout(
+              const Duration(seconds: 10));
+    } on PostgrestException catch (e) {
+      if (e.code != '23505') rethrow; // já tinha denunciado
+    }
+  }
+
+  @override
+  Future<void> Function() ouvirBairro(int bairroId, void Function() aoMudar) {
+    final canal = client.channel('bairro_$bairroId').onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'mensagens',
+          filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'bairro_id',
+              value: bairroId),
+          callback: (_) => aoMudar(),
+        )..subscribe();
+    return () async => client.removeChannel(canal);
+  }
+
+  @override
   void ouvir(void Function() aoMudar) {
     var canal = client.channel('mudancas');
     for (final tabela in ['avisos', 'confirmacoes']) {
@@ -212,4 +285,31 @@ class DemoRepo implements Repo {
   void ouvir(void Function() aoMudar) {}
   @override
   Future<void> fechar() async {}
+
+  final _conversas = <int, List<Mensagem>>{};
+
+  @override
+  Future<List<Mensagem>> mensagens(int bairroId) async =>
+      List.of(_conversas[bairroId] ?? const []);
+
+  @override
+  Future<void> enviarMensagem(int bairroId, String texto) async =>
+      (_conversas[bairroId] ??= []).insert(
+          0,
+          Mensagem('${DateTime.now().microsecondsSinceEpoch}', usuarioId,
+              _nome, texto, DateTime.now()));
+
+  @override
+  Future<void> apagarMensagem(String id) async {
+    for (final lista in _conversas.values) {
+      lista.removeWhere((m) => m.id == id);
+    }
+  }
+
+  @override
+  Future<void> denunciar(String id) async {}
+
+  @override
+  Future<void> Function() ouvirBairro(int bairroId, void Function() aoMudar) =>
+      () async {};
 }

@@ -35,6 +35,7 @@ class AppController extends ChangeNotifier {
   StreamSubscription<Position>? _gps;
   StreamSubscription<List<ConnectivityResult>>? _rede;
   Timer? _timer;
+  Timer? _agrupar;
   bool _enviando = false;
   bool _fechado = false;
 
@@ -78,7 +79,11 @@ class AppController extends ChangeNotifier {
       precisao = 5;
     }
     await carregarLocal();
-    repo.ouvir(atualizar);
+    // várias mudanças seguidas viram uma única atualização
+    repo.ouvir(() {
+      _agrupar?.cancel();
+      _agrupar = Timer(const Duration(seconds: 1), atualizar);
+    });
     if (!demo) {
       _rede = Connectivity().onConnectivityChanged.listen((r) {
         if (r.contains(ConnectivityResult.none)) {
@@ -179,10 +184,16 @@ class AppController extends ChangeNotifier {
       if (compartilhando && posicao != null) {
         await repo.compartilhar(posicao);
       }
-      _remotos = await repo.avisos();
-      meus = await repo.avisos(somenteMeus: true);
-      ciclistas = await repo.ciclistas();
-      nome = await repo.nome();
+      // pedidos em paralelo: menos espera na internet móvel
+      final (avisosNovos, meusNovos, perto) = await (
+        repo.avisos(),
+        repo.avisos(somenteMeus: true),
+        repo.ciclistas(),
+      ).wait;
+      _remotos = avisosNovos;
+      meus = meusNovos;
+      ciclistas = perto;
+      if (nome.isEmpty) nome = await repo.nome();
       online = true;
       await _salvar(_chaveCopia, _remotos);
     } catch (e) {
@@ -275,6 +286,7 @@ class AppController extends ChangeNotifier {
   void dispose() {
     _fechado = true;
     _timer?.cancel();
+    _agrupar?.cancel();
     _gps?.cancel();
     _rede?.cancel();
     repo.fechar();

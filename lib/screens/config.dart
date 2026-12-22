@@ -108,7 +108,7 @@ class TelaConfig extends StatelessWidget {
                     'Sua posição só é enviada se você ligar o '
                         'compartilhamento, e some para os outros após 2 minutos '
                         'sem atualização. Avisos publicados mostram seu apelido '
-                        'e o local. Buscas e rotas são enviadas a serviços do '
+                        'e o local. Mensagens do chat de bairro são públicas. Buscas e rotas são enviadas a serviços do '
                         'OpenStreetMap. O histórico de pedaladas fica só neste '
                         'celular.'),
               ),

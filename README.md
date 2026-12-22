@@ -76,6 +76,10 @@ O APK de teste é assinado com chave de depuração. Se um APK novo não instala
 
 Tela única com mapa, cabeçalho, botões laterais, painel inferior, navegação, perfil e configurações. Ainda não há: voz, notificações push, foto de perfil, respostas em comentários e ligar/desligar pontos de interesse.
 
+## Chat de bairro (0.5)
+
+Ícone roxo no centro de cada bairro (dados do OpenStreetMap, via Overpass, guardados por 30 dias). Chat público, mensagens dos últimos 7 dias, 1 a cada 2 segundos; 3 denúncias escondem uma mensagem. Ainda não há moderador.
+
 ## Votos (0.4)
 
 Toque no ícone para votar 👍 ou 👎. Três votos de falso, em maioria, removem o alerta. O autor não vota no próprio alerta. Depois de 7 dias só continuam os ativos com 3 ou mais confirmações.

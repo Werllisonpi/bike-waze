@@ -1,3 +1,4 @@
+import 'package:bike_waze/bairros.dart';
 import 'package:bike_waze/controller.dart';
 import 'package:bike_waze/models.dart';
 import 'package:bike_waze/repo.dart';
@@ -107,5 +108,27 @@ void main() {
       y.votar(u, falso);
     }
     expect(y.ativo, isTrue);
+  });
+
+  test('lê os bairros sem repetir', () {
+    final b = lerBairros({
+      'elements': [
+        {
+          'type': 'way',
+          'id': 7,
+          'center': {'lat': -23.001, 'lon': -46.0},
+          'tags': {'name': 'Centro'}
+        },
+        {
+          'type': 'node',
+          'id': 5,
+          'lat': -23.0,
+          'lon': -46.0,
+          'tags': {'name': 'Centro'}
+        },
+      ]
+    });
+    expect(b.single.id, 20);
+    expect(b.single.nome, 'Centro');
   });
 }

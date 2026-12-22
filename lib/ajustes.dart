@@ -9,6 +9,7 @@ class Ajustes extends ChangeNotifier {
     'vibrar_alertas': true,
     'ver_ocorrencias': true,
     'ver_entregadores': true,
+    'ver_bairros': true,
   };
 
   bool get temaClaro => _valores['tema_claro']!;
@@ -16,6 +17,8 @@ class Ajustes extends ChangeNotifier {
   bool get vibrarAlertas => _valores['vibrar_alertas']!;
   bool get verOcorrencias => _valores['ver_ocorrencias']!;
   bool get verEntregadores => _valores['ver_entregadores']!;
+
+  bool get verBairros => _valores['ver_bairros']!;
 
   Future<void> carregar() async {
     final p = await SharedPreferences.getInstance();
