@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'ajustes.dart';
 import 'controller.dart';
 import 'repo.dart';
 import 'rota.dart';
@@ -21,6 +22,7 @@ Future<void> main() async {
   if (configurado) {
     await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   }
+  await ajustes.carregar();
   // Recebe endereços abertos por outros apps (link inicial e seguintes)
   AppLinks().uriLinkStream.listen((uri) {
     final destino = lerDestino(uri.toString());
@@ -32,19 +34,29 @@ Future<void> main() async {
 class BikeWaze extends StatelessWidget {
   const BikeWaze({super.key});
 
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Bike Waze',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF00E676), brightness: Brightness.dark),
-          filledButtonTheme: FilledButtonThemeData(
-            style: FilledButton.styleFrom(minimumSize: const Size(64, 52)),
-          ),
+  ThemeData _tema(Brightness b) => ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF2979FF),
+            brightness: b,
+            surface:
+                b == Brightness.dark ? const Color(0xFF16181C) : null),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(minimumSize: const Size(64, 52)),
         ),
-        home: const Entrada(),
+      );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: ajustes,
+        builder: (context, _) => MaterialApp(
+          title: 'Bike Waze',
+          debugShowCheckedModeBanner: false,
+          theme: _tema(Brightness.light),
+          darkTheme: _tema(Brightness.dark),
+          themeMode: ajustes.temaClaro ? ThemeMode.light : ThemeMode.dark,
+          home: const Entrada(),
+        ),
       );
 }
 

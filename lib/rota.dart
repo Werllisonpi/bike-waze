@@ -15,10 +15,107 @@ class Destino {
 }
 
 class Rota {
-  const Rota(this.pontos, this.metros, this.segundos);
+  Rota(this.pontos, this.metros, this.segundos, [this.passos = const []]);
   final List<LatLng> pontos;
   final double metros;
   final double segundos;
+  final List<Passo> passos;
+}
+
+/// Uma manobra da rota; [indice] é o ponto do traçado onde ela acontece.
+class Passo {
+  const Passo(this.tipo, this.lado, this.rua, this.indice);
+  final String tipo;
+  final String lado;
+  final String rua;
+  final int indice;
+
+  String get instrucao {
+    if (tipo == 'arrive') return 'Chegada ao destino';
+    if (tipo.contains('roundabout') || tipo == 'rotary') {
+      return 'Entre na rotatória';
+    }
+    return switch (lado) {
+      'left' => 'Vire à esquerda',
+      'right' => 'Vire à direita',
+      'slight left' => 'Mantenha-se à esquerda',
+      'slight right' => 'Mantenha-se à direita',
+      'sharp left' => 'Curva fechada à esquerda',
+      'sharp right' => 'Curva fechada à direita',
+      'uturn' => 'Faça o retorno',
+      _ => 'Siga em frente',
+    };
+  }
+}
+
+class Progresso {
+  const Progresso(this.restante, this.proximo, this.ateProximo);
+  final double restante;
+  final Passo? proximo;
+  final double ateProximo;
+}
+
+const _metro = Distance();
+
+/// Quanto falta e qual é a próxima manobra a partir da posição [p].
+Progresso progresso(LatLng p, Rota r) {
+  if (r.pontos.length < 2) return const Progresso(0, null, 0);
+  var seg = 0;
+  var menor = double.infinity;
+  for (var i = 0; i + 1 < r.pontos.length; i++) {
+    final d = metrosAteRota(p, [r.pontos[i], r.pontos[i + 1]]);
+    if (d < menor) {
+      menor = d;
+      seg = i;
+    }
+  }
+  // distância ao longo do traçado, da posição até o ponto [fim]
+  double ate(int fim) {
+    var total = _metro.as(LengthUnit.Meter, p, r.pontos[seg + 1]).toDouble();
+    for (var i = seg + 1; i < fim; i++) {
+      total += _metro.as(LengthUnit.Meter, r.pontos[i], r.pontos[i + 1]);
+    }
+    return total;
+  }
+
+  final proximo = r.passos.where((x) => x.indice > seg).firstOrNull;
+  return Progresso(ate(r.pontos.length - 1), proximo,
+      proximo == null ? 0 : ate(proximo.indice));
+}
+
+int _indiceMaisProximo(List<LatLng> pontos, LatLng p, int inicio) {
+  var melhor = inicio;
+  var menor = double.infinity;
+  for (var i = inicio; i < pontos.length; i++) {
+    final d = _metro.as(LengthUnit.Meter, p, pontos[i]).toDouble();
+    if (d < menor) {
+      menor = d;
+      melhor = i;
+    }
+  }
+  return melhor;
+}
+
+/// Converte a resposta do servidor de rotas.
+Rota lerRota(Map<String, dynamic> r) {
+  LatLng ponto(dynamic c) =>
+      LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble());
+  final pontos = [
+    for (final c in r['geometry']['coordinates'] as List) ponto(c)
+  ];
+  final passos = <Passo>[];
+  var indice = 0;
+  for (final perna in (r['legs'] as List? ?? const [])) {
+    for (final s in perna['steps'] as List) {
+      final m = s['maneuver'] as Map;
+      if (m['type'] == 'depart') continue;
+      indice = _indiceMaisProximo(pontos, ponto(m['location']), indice);
+      passos.add(Passo(m['type'] as String, m['modifier'] as String? ?? '',
+          s['name'] as String? ?? '', indice));
+    }
+  }
+  return Rota(pontos, (r['distance'] as num).toDouble(),
+      (r['duration'] as num).toDouble(), passos);
 }
 
 final _coordenadas =
@@ -59,7 +156,7 @@ Destino? lerDestino(String link) {
   return p == null ? null : Destino(ponto: p);
 }
 
-const _cabecalho = {'User-Agent': 'BikeWaze/0.2 (br.com.bikewaze.bike_waze)'};
+const _cabecalho = {'User-Agent': 'BikeWaze/0.3 (br.com.bikewaze.bike_waze)'};
 
 Future<dynamic> _json(Uri url) async {
   final r = await http
@@ -69,17 +166,26 @@ Future<dynamic> _json(Uri url) async {
   return jsonDecode(utf8.decode(r.bodyBytes));
 }
 
-/// Busca no Nominatim (OpenStreetMap). Devolve o resultado mais próximo.
-Future<(LatLng, String)?> buscarEndereco(String texto, LatLng perto) async {
-  final lista = await _json(Uri.https('nominatim.openstreetmap.org', '/search', {
+// O Nominatim permite no máximo 1 pedido por segundo.
+Future<void> _fila = Future.value();
+
+Future<dynamic> _nominatim(String caminho, Map<String, String> consulta) async {
+  final vez = _fila;
+  _fila = vez.then((_) => Future.delayed(const Duration(milliseconds: 1100)));
+  await vez;
+  return _json(Uri.https('nominatim.openstreetmap.org', caminho,
+      {...consulta, 'format': 'jsonv2', 'accept-language': 'pt-BR'}));
+}
+
+/// Ruas, bairros, endereços e estabelecimentos, do mais perto ao mais longe.
+Future<List<(LatLng, String)>> buscarLugares(String texto, LatLng perto) async {
+  final lista = await _nominatim('/search', {
     'q': texto,
-    'format': 'jsonv2',
-    'limit': '8',
+    'limit': '10',
     'countrycodes': 'br',
-    'accept-language': 'pt-BR',
     'viewbox': '${perto.longitude - 0.3},${perto.latitude + 0.3},'
         '${perto.longitude + 0.3},${perto.latitude - 0.3}',
-  })) as List;
+  }) as List;
   final achados = [
     for (final m in lista)
       (
@@ -88,10 +194,32 @@ Future<(LatLng, String)?> buscarEndereco(String texto, LatLng perto) async {
         m['display_name'] as String,
       )
   ];
-  if (achados.isEmpty) return null;
-  const d = Distance();
-  achados.sort((a, b) => d(perto, a.$1).compareTo(d(perto, b.$1)));
-  return achados.first;
+  achados.sort((a, b) => _metro(perto, a.$1).compareTo(_metro(perto, b.$1)));
+  return achados;
+}
+
+final _enderecos = <String, Future<String>>{};
+
+/// Endereço aproximado (rua e bairro) de um ponto.
+Future<String> enderecoAproximado(LatLng p) {
+  final chave = '${p.latitude.toStringAsFixed(4)},'
+      '${p.longitude.toStringAsFixed(4)}';
+  return _enderecos[chave] ??= () async {
+    try {
+      final j = await _nominatim('/reverse',
+          {'lat': '${p.latitude}', 'lon': '${p.longitude}', 'zoom': '17'});
+      final e = j['address'] as Map? ?? const {};
+      final partes = [
+        e['road'],
+        e['suburb'] ?? e['neighbourhood'],
+        e['city'] ?? e['town'] ?? e['village'],
+      ].whereType<String>();
+      return partes.isEmpty ? 'Endereço não identificado' : partes.join(', ');
+    } catch (_) {
+      _enderecos.remove(chave);
+      return 'Endereço indisponível';
+    }
+  }();
 }
 
 /// Rota de bicicleta no servidor público da FOSSGIS (uso leve).
@@ -99,16 +227,8 @@ Future<Rota> calcularRota(LatLng de, LatLng para) async {
   final j = await _json(Uri.parse(
       'https://routing.openstreetmap.de/routed-bike/route/v1/driving/'
       '${de.longitude},${de.latitude};${para.longitude},${para.latitude}'
-      '?overview=full&geometries=geojson'));
-  final r = (j['routes'] as List).first;
-  return Rota(
-    [
-      for (final c in r['geometry']['coordinates'] as List)
-        LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble())
-    ],
-    (r['distance'] as num).toDouble(),
-    (r['duration'] as num).toDouble(),
-  );
+      '?overview=full&geometries=geojson&steps=true'));
+  return lerRota((j['routes'] as List).first as Map<String, dynamic>);
 }
 
 /// Distância aproximada, em metros, de um ponto até o traçado.

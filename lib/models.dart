@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+// Vermelho: perigo. Amarelo/laranja: atenção. Azul: água. Cinza: neutro.
 enum Categoria {
   buraco('Buraco na rua', Icons.warning_amber_rounded, Color(0xFFFFB300)),
-  ladeira('Ladeira forte', Icons.terrain, Color(0xFFA1887F)),
+  ladeira('Ladeira íngreme', Icons.terrain, Color(0xFFFFD54F)),
   risco('Área de risco', Icons.gpp_maybe, Color(0xFFEF5350)),
-  alagamento('Alagamento', Icons.water, Color(0xFF42A5F5)),
-  obstaculo('Obstáculo', Icons.report, Color(0xFFFF7043)),
+  acidente('Acidente', Icons.car_crash, Color(0xFFFF5252)),
   interditada('Rua interditada', Icons.do_not_disturb_on, Color(0xFFE53935)),
-  outro('Outro aviso', Icons.info, Color(0xFFAB47BC));
+  obra('Obra', Icons.construction, Color(0xFFFF9800)),
+  pavimento('Pavimento ruim', Icons.texture, Color(0xFFFFCA28)),
+  assalto('Assalto ou perigo', Icons.report, Color(0xFFFF1744)),
+  alagamento('Alagamento', Icons.water, Color(0xFF42A5F5)),
+  transito('Trânsito intenso', Icons.traffic, Color(0xFFFF7043)),
+  outro('Outros problemas', Icons.info, Color(0xFFB0BEC5));
 
   const Categoria(this.rotulo, this.icone, this.cor);
   final String rotulo;
@@ -130,3 +135,22 @@ String textoData(DateTime d) {
   String z(int n) => n.toString().padLeft(2, '0');
   return '${z(d.day)}/${z(d.month)}/${d.year} ${z(d.hour)}:${z(d.minute)}';
 }
+
+class Pedalada {
+  const Pedalada(this.destino, this.metros, this.data);
+  final String destino;
+  final double metros;
+  final DateTime data;
+
+  Map<String, dynamic> paraMapa() =>
+      {'destino': destino, 'metros': metros, 'data': data.toIso8601String()};
+
+  factory Pedalada.deMapa(Map<String, dynamic> m) => Pedalada(
+      m['destino'] as String,
+      (m['metros'] as num).toDouble(),
+      DateTime.parse(m['data'] as String));
+}
+
+String textoMetros(double m) => m < 1000
+    ? '${(m / 10).round() * 10} m'
+    : '${(m / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';

@@ -19,6 +19,8 @@ class AppController extends ChangeNotifier {
 
   LatLng? posicao;
   double? precisao;
+  double? direcao; // graus a partir do norte, quando em movimento
+  List<Pedalada> pedaladas = [];
   String? erroGps;
   String nome = '';
   bool online = true;
@@ -38,6 +40,24 @@ class AppController extends ChangeNotifier {
 
   String get _chaveFila => 'fila_${repo.usuarioId}';
   String get _chaveCopia => 'copia_${repo.usuarioId}';
+
+  String get _chavePedaladas => 'pedaladas_${repo.usuarioId}';
+
+  /// Confirmações que outras pessoas deram aos seus avisos.
+  int get confirmacoesRecebidas =>
+      meus.fold(0, (total, a) => total + a.contar(confirmado));
+
+  /// Guarda o histórico somente neste celular.
+  Future<void> registrarPedalada(String destino, double metros) async {
+    pedaladas = [Pedalada(destino, metros, DateTime.now()), ...pedaladas]
+        .take(50)
+        .toList();
+    _notificar();
+    if (demo) return;
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_chavePedaladas,
+        jsonEncode([for (final x in pedaladas) x.paraMapa()]));
+  }
 
   /// Pendentes primeiro, depois os do servidor.
   List<Aviso> get avisos {
@@ -85,6 +105,13 @@ class AppController extends ChangeNotifier {
     }
 
     pendentes = ler(_chaveFila);
+    try {
+      pedaladas = (jsonDecode(p.getString(_chavePedaladas) ?? '[]') as List)
+          .map((m) => Pedalada.deMapa(m as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      pedaladas = [];
+    }
     _remotos = ler(_chaveCopia);
     _notificar();
   }
@@ -118,6 +145,7 @@ class AppController extends ChangeNotifier {
           ).listen((pos) {
             posicao = LatLng(pos.latitude, pos.longitude);
             precisao = pos.accuracy;
+            if (pos.speed > 1) direcao = pos.heading;
             erroGps = null;
             _notificar();
           }, onError: (_) {

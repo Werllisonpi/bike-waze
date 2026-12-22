@@ -48,14 +48,11 @@ O APK de teste é assinado com chave de depuração. Se um APK novo não instala
 
 ## 4. Testar a comunicação (A e B)
 
-1. Em cada celular, **Criar conta nova** com e-mails diferentes.
-2. A: **COMUNICAR > Buraco na rua**, escreva um comentário e publique.
-3. B: o aviso deve aparecer no mapa e em **AVISOS** em poucos segundos. Toque em **Confirmar aviso**.
-4. A: abra o aviso e veja a confirmação.
-5. B publica outro aviso; A deve vê-lo.
-6. A liga **PERFIL > Compartilhar minha localização**; B vê o ciclista branco no mapa. Desligue e veja sumir (até 10 s).
-7. A ativa o modo avião e publica: aparece **AGUARDANDO ENVIO**. Feche e abra o app, desligue o modo avião e confira que B recebe o aviso uma única vez.
-8. A marca o próprio aviso como **Foi resolvido**: ele sai do mapa dos dois.
+1. Crie uma conta em cada celular.
+2. A toca no botão amarelo, escolhe uma categoria e publica.
+3. B vê o ícone no mapa, toca nele e em **Ainda existe**.
+4. A liga **Comunidade > Compartilhar minha localização**; B vê o ciclista no mapa.
+5. A publica em modo avião, reativa a internet e confere que B recebe o aviso.
 
 ## Funções
 
@@ -74,6 +71,10 @@ O APK de teste é assinado com chave de depuração. Se um APK novo não instala
 - Não há mapa offline.
 - O servidor de mapas do openstreetmap.org serve para testes leves. Para muitos usuários, contrate um provedor de mapas (política: https://operations.osmfoundation.org/policies/tiles/).
 - PostGIS não foi necessário nesta versão.
+
+## Design 0.3
+
+Tela única com mapa, cabeçalho, botões laterais, painel inferior, navegação, perfil e configurações. Ainda não há: voz, notificações push, foto de perfil, respostas em comentários e ligar/desligar pontos de interesse.
 
 ## Rotas (0.2)
 

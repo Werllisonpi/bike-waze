@@ -16,6 +16,11 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+      # Mantém a mesma assinatura entre gerações, para instalar por cima
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: assinatura-de-teste-v1
       - run: bash tool/preparar_android.sh
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos

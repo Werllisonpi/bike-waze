@@ -10,7 +10,8 @@ create table public.avisos (
   id uuid primary key,
   usuario_id uuid not null,
   categoria text not null check (categoria in
-    ('buraco','ladeira','risco','alagamento','obstaculo','interditada','outro')),
+    ('buraco','ladeira','risco','alagamento','obstaculo','interditada','outro',
+     'acidente','obra','pavimento','assalto','transito')),
   latitude double precision not null check (latitude between -90 and 90),
   longitude double precision not null check (longitude between -180 and 180),
   comentario text check (char_length(comentario) <= 140),

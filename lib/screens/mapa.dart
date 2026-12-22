@@ -1,12 +1,22 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../ajustes.dart';
 import '../controller.dart';
+import '../models.dart';
 import '../repo.dart';
 import '../rota.dart';
+import 'busca.dart';
+import 'config.dart';
 import 'folhas.dart';
+import 'navegacao.dart';
+import 'painel.dart';
+import 'perfil.dart';
 
 /// Chave gratuita do CARTO (estilo com menos detalhes). Vazia: usa o mapa
 /// padrão do OpenStreetMap.
@@ -17,9 +27,13 @@ String urlDoMapa(bool escuro) => cartoKey.isEmpty
     : 'https://basemaps.cartocdn.com/rastertiles/'
         '${escuro ? 'dark_all' : 'light_all'}/{z}/{x}/{y}.png?key=$cartoKey';
 
+/// Testes de tela desligam o download do mapa.
+bool mapaSemBlocos = false;
+
 class TelaMapa extends StatefulWidget {
-  const TelaMapa(this.c, {super.key});
+  const TelaMapa(this.c, {super.key, required this.aoSair});
   final AppController c;
+  final VoidCallback aoSair;
 
   @override
   State<TelaMapa> createState() => _TelaMapaState();
@@ -29,20 +43,9 @@ class _TelaMapaState extends State<TelaMapa> {
   final _mapa = MapController();
   bool _pronto = false;
   bool _centrado = false;
-  bool _escuro = true;
-
-  Future<void> _carregarTema() async {
-    final p = await SharedPreferences.getInstance();
-    if (mounted) setState(() => _escuro = p.getBool('mapa_escuro') ?? true);
-  }
-
-  Future<void> _trocarTema() async {
-    setState(() => _escuro = !_escuro);
-    final p = await SharedPreferences.getInstance();
-    await p.setBool('mapa_escuro', _escuro);
-  }
-
-  AppController get c => widget.c;
+  bool _seguir = true;
+  bool _girar = false; // mapa acompanha a direção da bicicleta
+  bool _navegando = false;
 
   LatLng? _destino;
   String _nomeDestino = '';
@@ -52,31 +55,85 @@ class _TelaMapaState extends State<TelaMapa> {
   DateTime _ultimoCalculo = DateTime(2000);
   int _pedido = 0; // descarta respostas de pedidos cancelados
 
-  Future<void> _digitarDestino() async {
-    var texto = '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Para onde?'),
-        content: TextField(
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Rua, número, cidade'),
-          onChanged: (v) => texto = v,
-          onSubmitted: (_) => Navigator.pop(ctx, true),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Ir')),
-        ],
-      ),
-    );
-    if (ok == true && texto.trim().isNotEmpty) {
-      pedidoDestino.value = Destino(texto: texto.trim());
+  LatLng? _ultimaPosicao;
+  double _percorrido = 0;
+  final _alertados = <String>{};
+
+  AppController get c => widget.c;
+
+  @override
+  void initState() {
+    super.initState();
+    c.addListener(_aoAtualizar);
+    pedidoDestino.addListener(_atenderPedido);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _atenderPedido());
+  }
+
+  @override
+  void dispose() {
+    c.removeListener(_aoAtualizar);
+    pedidoDestino.removeListener(_atenderPedido);
+    if (_navegando) _telaLigada(false);
+    _mapa.dispose();
+    super.dispose();
+  }
+
+  Future<void> _telaLigada(bool ligada) async {
+    try {
+      await WakelockPlus.toggle(enable: ligada);
+    } catch (_) {
+      // aparelho sem suporte: a navegação continua
     }
+  }
+
+  void _aoAtualizar() {
+    _atenderPedido();
+    final p = c.posicao;
+    if (p == null || !mounted) return;
+    _alertarProximos(p);
+    if (!_pronto) return;
+    if (!_centrado) {
+      _centrado = true;
+      _mapa.move(p, 16);
+    }
+    if (p == _ultimaPosicao) return;
+    final anterior = _ultimaPosicao;
+    _ultimaPosicao = p;
+    if (_navegando && anterior != null) {
+      final d = const Distance().as(LengthUnit.Meter, anterior, p);
+      // ignora saltos do GPS
+      if (d < 200) _percorrido += d;
+    }
+    if (_seguir && (_navegando || _girar)) _mapa.move(p, _mapa.camera.zoom);
+    if (_girar && c.direcao != null) _mapa.rotate(-c.direcao!);
+    final r = _rota;
+    if (_navegando &&
+        r != null &&
+        !_calculando &&
+        metrosAteRota(p, r.pontos) > 60 &&
+        DateTime.now().difference(_ultimoCalculo).inSeconds >= 20) {
+      _tracar();
+    }
+  }
+
+  void _alertarProximos(LatLng p) {
+    if (!ajustes.vibrarAlertas || c.demo) return;
+    for (final a in c.avisos) {
+      if (!a.ativo || a.usuarioId == c.repo.usuarioId) continue;
+      if (const Distance().as(LengthUnit.Meter, p, a.ponto) > 150) continue;
+      if (!_alertados.add(a.id)) continue;
+      HapticFeedback.vibrate();
+      avisar(ScaffoldMessenger.of(context),
+          '${a.categoria.rotulo} ${textoDistancia(p, a.ponto)}');
+    }
+  }
+
+  Future<void> _buscar() async {
+    final destino = await Navigator.push<Destino>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => TelaBusca(c.posicao ?? DemoRepo.centro)));
+    if (destino != null) pedidoDestino.value = destino;
   }
 
   /// Atende o destino assim que houver posição do GPS.
@@ -85,27 +142,27 @@ class _TelaMapaState extends State<TelaMapa> {
     final aqui = c.posicao;
     if (d == null || aqui == null || !mounted) return;
     pedidoDestino.value = null;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _encerrar();
     final meu = ++_pedido;
     setState(() {
-      _rota = null;
       _destino = d.ponto;
       _nomeDestino = d.texto ?? 'Destino recebido';
-      _erroRota = null;
       _calculando = true;
     });
     try {
       if (d.ponto == null) {
-        final achado = await buscarEndereco(d.texto!, aqui);
+        final achados = await buscarLugares(d.texto!, aqui);
         if (!mounted || meu != _pedido) return;
-        if (achado == null) {
+        if (achados.isEmpty) {
           setState(() {
             _calculando = false;
             _erroRota = 'Endereço não encontrado.';
           });
           return;
         }
-        _destino = achado.$1;
-        _nomeDestino = achado.$2;
+        _destino = achados.first.$1;
+        _nomeDestino = achados.first.$2;
       }
       await _tracar();
     } catch (_) {
@@ -131,7 +188,11 @@ class _TelaMapaState extends State<TelaMapa> {
         _erroRota = null;
         _calculando = false;
       });
-      if (_pronto) _mapa.move(c.posicao ?? de, 17);
+      if (_pronto && !_navegando) {
+        _mapa.fitCamera(CameraFit.coordinates(
+            coordinates: [de, ...r.pontos],
+            padding: const EdgeInsets.fromLTRB(40, 120, 40, 220)));
+      }
     } catch (_) {
       if (!mounted || meu != _pedido) return;
       setState(() {
@@ -141,26 +202,32 @@ class _TelaMapaState extends State<TelaMapa> {
     }
   }
 
-  /// Segue o ciclista e refaz a rota se ele sair do caminho.
-  void _acompanhar() {
-    final p = c.posicao, r = _rota;
-    if (p == null || r == null || !_pronto) return;
-    if (p != _ultimaPosicao) {
-      _ultimaPosicao = p;
-      _mapa.move(p, _mapa.camera.zoom);
-      if (!_calculando &&
-          metrosAteRota(p, r.pontos) > 60 &&
-          DateTime.now().difference(_ultimoCalculo).inSeconds >= 20) {
-        _tracar();
-      }
-    }
+  void _iniciar() {
+    final p = c.posicao;
+    if (p == null) return;
+    setState(() {
+      _navegando = true;
+      _seguir = true;
+      _girar = true;
+      _percorrido = 0;
+    });
+    _telaLigada(true);
+    _mapa.move(p, 17.5);
+    if (c.direcao != null) _mapa.rotate(-c.direcao!);
   }
 
-  LatLng? _ultimaPosicao;
-
-  void _encerrarRota() {
+  void _encerrar() {
+    if (_navegando) {
+      if (_percorrido > 100) {
+        c.registrarPedalada(_nomeDestino, _percorrido);
+      }
+      _telaLigada(false);
+      if (_pronto) _mapa.rotate(0);
+    }
     _pedido++;
     setState(() {
+      _navegando = false;
+      _girar = false;
       _rota = null;
       _destino = null;
       _erroRota = null;
@@ -168,228 +235,400 @@ class _TelaMapaState extends State<TelaMapa> {
     });
   }
 
-  Widget _cartaoRota() {
-    final r = _rota;
-    final resumo = r == null
-        ? (_calculando ? 'Calculando rota…' : _erroRota ?? '')
-        : '${(r.metros / 1000).toStringAsFixed(1).replaceAll('.', ',')} km · '
-            '~${(r.segundos / 60).ceil()} min de bicicleta';
-    return Card(
-      child: ListTile(
-        title: Text(resumo),
-        subtitle: Text(_nomeDestino,
-            maxLines: 2, overflow: TextOverflow.ellipsis),
-        trailing: IconButton(
-            tooltip: 'Encerrar rota',
-            icon: const Icon(Icons.close),
-            onPressed: _encerrarRota),
-      ),
-    );
-  }
-
   void _centralizar() {
     final p = c.posicao;
+    setState(() => _seguir = true);
     if (p != null) {
-      _mapa.move(p, 16);
+      _mapa.move(p, _navegando ? 17.5 : 16);
     } else {
       c.iniciarGps();
     }
   }
 
-  /// Centraliza sozinho apenas no primeiro sinal de GPS.
-  void _primeiraPosicao() {
-    if (_pronto && !_centrado && c.posicao != null) {
-      _centrado = true;
-      _mapa.move(c.posicao!, 16);
-    }
+  void _orientacao() {
+    setState(() => _girar = !_girar);
+    _mapa.rotate(_girar && c.direcao != null ? -c.direcao! : 0);
   }
 
-  @override
-  void initState() {
-    super.initState();
-    c.addListener(_primeiraPosicao);
-    c.addListener(_atenderPedido);
-    c.addListener(_acompanhar);
-    pedidoDestino.addListener(_atenderPedido);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _atenderPedido());
-    _carregarTema();
-  }
-
-  @override
-  void dispose() {
-    c.removeListener(_primeiraPosicao);
-    c.removeListener(_atenderPedido);
-    c.removeListener(_acompanhar);
-    pedidoDestino.removeListener(_atenderPedido);
-    _mapa.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final posicao = c.posicao;
-    return Stack(
-      children: [
-        FlutterMap(
-          mapController: _mapa,
-          options: MapOptions(
-            initialCenter: posicao ?? DemoRepo.centro,
-            initialZoom: 15,
-            maxZoom: 19,
-            interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-            onMapReady: () {
-              _pronto = true;
-              _primeiraPosicao();
-            },
-          ),
-          children: [
-            TileLayer(
-              key: ValueKey(_escuro),
-              urlTemplate: urlDoMapa(_escuro),
-              userAgentPackageName: 'br.com.bikewaze.bike_waze',
-              tileBuilder:
-                  _escuro && cartoKey.isEmpty ? darkModeTileBuilder : null,
-            ),
-            if (_rota != null)
-              PolylineLayer(polylines: [
-                Polyline(
-                    points: _rota!.pontos,
-                    strokeWidth: 7,
-                    color: const Color(0xFF2979FF)),
-              ]),
-            MarkerLayer(
-              markers: [
-                if (_destino != null)
-                  Marker(
-                    point: _destino!,
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.topCenter,
-                    child: const Icon(Icons.location_on,
-                        size: 48, color: Colors.redAccent),
+  void _camadas() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => ListenableBuilder(
+        listenable: ajustes,
+        builder: (_, __) => SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                for (final (rotulo, chave, valor) in [
+                  ('Ocorrências', 'ver_ocorrencias', ajustes.verOcorrencias),
+                  (
+                    'Entregadores',
+                    'ver_entregadores',
+                    ajustes.verEntregadores
                   ),
-                for (final a in c.avisos.where((a) => a.ativo))
-                  Marker(
-                    point: a.ponto,
-                    width: 48,
-                    height: 48,
-                    child: GestureDetector(
-                      onTap: () => abrirDetalhe(context, c, a.id),
-                      child: Opacity(
-                        opacity: a.pendente ? 0.5 : 1,
-                        child: CircleAvatar(
-                          backgroundColor: a.categoria.cor,
-                          child: Icon(a.categoria.icone, color: Colors.black),
-                        ),
-                      ),
-                    ),
-                  ),
-                for (final o in c.ciclistas)
-                  Marker(
-                    point: o.ponto,
-                    width: 40,
-                    height: 40,
-                    child: Tooltip(
-                      message: o.nome,
-                      triggerMode: TooltipTriggerMode.tap,
-                      child: const CircleAvatar(
-                        backgroundColor: Colors.white,
-                        child:
-                            Icon(Icons.directions_bike, color: Colors.black),
-                      ),
-                    ),
-                  ),
-                if (posicao != null)
-                  Marker(
-                    point: posicao,
-                    width: 44,
-                    height: 44,
-                    child: const CircleAvatar(
-                      backgroundColor: Color(0xFF00E676),
-                      child: Icon(Icons.pedal_bike, color: Colors.black),
-                    ),
+                  ('Mapa escuro', 'mapa_escuro', ajustes.mapaEscuro),
+                ])
+                  SwitchListTile(
+                    title: Text(rotulo),
+                    value: valor,
+                    onChanged: (v) => ajustes.definir(chave, v),
                   ),
               ],
             ),
-            const SimpleAttributionWidget(
-              source: Text(cartoKey == ''
-                  ? 'OpenStreetMap contributors'
-                  : 'OpenStreetMap contributors, CARTO'),
-              alignment: Alignment.topRight,
-            ),
-          ],
-        ),
-        Positioned(
-          left: 8,
-          top: 8,
-          child: Chip(
-            avatar: Icon(c.online ? Icons.cloud_done : Icons.cloud_off,
-                size: 18, color: c.online ? Colors.green : Colors.red),
-            label: Text(c.demo
-                ? 'Demonstração'
-                : c.online
-                    ? 'Conectado'
-                    : 'Desconectado'),
           ),
         ),
-        if (_calculando || _rota != null || _erroRota != null)
-          Positioned(left: 8, right: 8, top: 56, child: _cartaoRota()),
-        Positioned(
-          right: 16,
-          bottom: 232,
-          child: FloatingActionButton(
-            heroTag: 'destino',
-            tooltip: 'Para onde?',
-            onPressed: _digitarDestino,
-            child: const Icon(Icons.directions),
-          ),
-        ),
-        if (c.erroGps != null)
-          Positioned(
-            left: 8,
-            right: 8,
-            top: 60,
-            child: Card(
-              child: ListTile(
-                title: Text(c.erroGps!),
-                trailing: TextButton(
-                    onPressed: c.iniciarGps, child: const Text('Tentar')),
+      ),
+    );
+  }
+
+  void _comunidade() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => ListenableBuilder(
+        listenable: c,
+        builder: (context, _) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              SwitchListTile(
+                title: const Text('Compartilhar minha localização'),
+                value: c.compartilhando,
+                onChanged: (v) => c.definirCompartilhamento(v),
               ),
+              if (entregadoresProximos(c).isEmpty)
+                const ListTile(
+                    title: Text('Nenhum entregador compartilhando por perto.')),
+              for (final o in entregadoresProximos(c))
+                ListTile(
+                  leading: const Icon(Icons.directions_bike),
+                  title: Text(o.nome),
+                  subtitle: Text(textoDistancia(c.posicao, o.ponto)),
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _seguir = false);
+                    _mapa.move(o.ponto, 17);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _redondo(String dica, IconData icone, VoidCallback aoTocar,
+          {bool ativo = false}) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: FloatingActionButton(
+          heroTag: dica,
+          tooltip: dica,
+          shape: const CircleBorder(),
+          backgroundColor: ativo ? const Color(0xFF2979FF) : null,
+          onPressed: aoTocar,
+          child: Icon(icone),
+        ),
+      );
+
+  Widget _cabecalho() {
+    final gpsOk = c.posicao != null && c.erroGps == null;
+    return Card(
+      margin: EdgeInsets.zero,
+      shape: const StadiumBorder(),
+      child: Row(children: [
+        IconButton(
+          tooltip: 'Perfil',
+          icon: const Icon(Icons.account_circle, size: 30),
+          onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                  builder: (_) => TelaPerfil(c, aoSair: widget.aoSair))),
+        ),
+        Expanded(
+          child: InkWell(
+            onTap: _buscar,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text('Para onde?',
+                  maxLines: 1, style: TextStyle(fontSize: 17)),
             ),
           ),
-        Positioned(
-          right: 16,
-          bottom: 164,
-          child: FloatingActionButton(
-            heroTag: 'tema',
-            tooltip: _escuro ? 'Mapa claro' : 'Mapa escuro',
-            onPressed: _trocarTema,
-            child: Icon(_escuro ? Icons.light_mode : Icons.dark_mode),
+        ),
+        Tooltip(
+          message: gpsOk ? 'GPS conectado' : 'Sem sinal de GPS',
+          triggerMode: TooltipTriggerMode.tap,
+          child: Icon(gpsOk ? Icons.gps_fixed : Icons.gps_off,
+              color:
+                  gpsOk ? const Color(0xFF66BB6A) : const Color(0xFFEF5350)),
+        ),
+        IconButton(
+          tooltip: 'Configurações',
+          icon: const Icon(Icons.tune),
+          onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                  builder: (_) => TelaConfig(c, aoSair: widget.aoSair))),
+        ),
+      ]),
+    );
+  }
+
+  Widget _faixa(Color cor, String texto, [VoidCallback? aoTocar]) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Material(
+          color: cor,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: aoTocar,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Text(texto,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white)),
+            ),
           ),
         ),
-        Positioned(
-          right: 16,
-          bottom: 96,
-          child: FloatingActionButton(
-            heroTag: 'centralizar',
-            tooltip: 'Centralizar em mim',
-            onPressed: _centralizar,
-            child: const Icon(Icons.my_location),
+      );
+
+  Marker _bicicleta(LatLng p) => Marker(
+        point: p,
+        width: 52,
+        height: 52,
+        child: Builder(builder: (context) {
+          final direcao = c.direcao;
+          return Stack(alignment: Alignment.center, children: [
+            if (direcao != null)
+              Transform.rotate(
+                angle: (direcao + MapCamera.of(context).rotation) * pi / 180,
+                child: const Align(
+                  alignment: Alignment.topCenter,
+                  child: Icon(Icons.navigation,
+                      size: 20, color: Color(0xFF0D47A1)),
+                ),
+              ),
+            const CircleAvatar(
+              radius: 16,
+              backgroundColor: Color(0xFF2979FF),
+              child: Icon(Icons.pedal_bike, size: 20, color: Colors.white),
+            ),
+          ]);
+        }),
+      );
+
+  Widget _camadaMapa() {
+    final posicao = c.posicao;
+    final escuro = ajustes.mapaEscuro;
+    return FlutterMap(
+      mapController: _mapa,
+      options: MapOptions(
+        initialCenter: posicao ?? DemoRepo.centro,
+        initialZoom: 15,
+        maxZoom: 19,
+        interactionOptions: const InteractionOptions(
+            flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+        onPositionChanged: (_, comGesto) {
+          if (comGesto && _seguir) setState(() => _seguir = false);
+        },
+        onMapReady: () {
+          _pronto = true;
+          _aoAtualizar();
+        },
+      ),
+      children: [
+        if (!mapaSemBlocos)
+          TileLayer(
+            key: ValueKey(escuro),
+            urlTemplate: urlDoMapa(escuro),
+            userAgentPackageName: 'br.com.bikewaze.bike_waze',
+            tileBuilder:
+                escuro && cartoKey.isEmpty ? darkModeTileBuilder : null,
           ),
-        ),
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 16,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size(64, 64)),
-            onPressed: () => abrirComunicar(context, c),
-            icon: const Icon(Icons.campaign, size: 30),
-            label: const Text('COMUNICAR', style: TextStyle(fontSize: 20)),
-          ),
+        if (_rota != null)
+          PolylineLayer(polylines: [
+            Polyline(
+                points: _rota!.pontos,
+                strokeWidth: 8,
+                borderStrokeWidth: 2,
+                borderColor: Colors.white,
+                color: const Color(0xFF2979FF)),
+          ]),
+        MarkerLayer(
+          rotate: true,
+          markers: [
+            if (_destino != null)
+              Marker(
+                point: _destino!,
+                width: 48,
+                height: 48,
+                alignment: Alignment.topCenter,
+                child: const Icon(Icons.location_on,
+                    size: 48, color: Color(0xFFD32F2F)),
+              ),
+            if (ajustes.verOcorrencias)
+              for (final a in c.avisos.where((a) => a.ativo))
+                Marker(
+                  point: a.ponto,
+                  width: 48,
+                  height: 48,
+                  child: GestureDetector(
+                    onTap: () => abrirDetalhe(context, c, a.id),
+                    child: Opacity(
+                      opacity: a.pendente ? 0.5 : 1,
+                      child: CircleAvatar(
+                        backgroundColor: Colors.black87,
+                        child: Icon(a.categoria.icone, color: a.categoria.cor),
+                      ),
+                    ),
+                  ),
+                ),
+            if (ajustes.verEntregadores)
+              for (final o in c.ciclistas)
+                Marker(
+                  point: o.ponto,
+                  width: 40,
+                  height: 40,
+                  child: Tooltip(
+                    message: o.nome,
+                    triggerMode: TooltipTriggerMode.tap,
+                    child: const CircleAvatar(
+                      backgroundColor: Colors.white,
+                      child: Icon(Icons.directions_bike, color: Colors.black),
+                    ),
+                  ),
+                ),
+            if (posicao != null) _bicicleta(posicao),
+          ],
         ),
       ],
     );
   }
+
+  Widget? _barraRota(Progresso? prog) {
+    if (_destino == null && _erroRota == null && !_calculando) return null;
+    final r = _rota;
+    var titulo = _calculando ? 'Calculando rota…' : _erroRota ?? '';
+    if (r != null) {
+      final metros = _navegando && prog != null ? prog.restante : r.metros;
+      final minutos =
+          r.metros == 0 ? 0 : (r.segundos * metros / r.metros / 60).ceil();
+      titulo = '${textoMetros(metros)} · ~$minutos min';
+    }
+    final alertas = r == null
+        ? 0
+        : c.avisos
+            .where((a) => a.ativo && metrosAteRota(a.ponto, r.pontos) < 40)
+            .length;
+    return BarraRota(
+      titulo: titulo,
+      destino: _nomeDestino,
+      navegando: _navegando,
+      alertas: alertas,
+      aoIniciar: r == null || _calculando ? null : _iniciar,
+      aoEncerrar: _encerrar,
+      aoRecalcular: r != null && !_calculando ? _tracar : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([c, ajustes]),
+        builder: (context, _) {
+          final r = _rota, p = c.posicao;
+          final prog = r != null && p != null ? progresso(p, r) : null;
+          final barra = _barraRota(prog);
+          return Stack(
+            children: [
+              _camadaMapa(),
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_navegando && prog != null)
+                        Manobra(prog, chegou: prog.restante < 25)
+                      else
+                        _cabecalho(),
+                      if (c.demo)
+                        _faixa(Colors.deepPurple,
+                            'DEMONSTRAÇÃO: dados fictícios'),
+                      if (!c.online)
+                        _faixa(
+                            const Color(0xFFB71C1C),
+                            'Sem conexão. ${c.pendentes.length} aviso(s) '
+                            'aguardando envio.'),
+                      if (c.erroGps != null)
+                        _faixa(const Color(0xFF5D4037),
+                            '${c.erroGps} Toque para tentar.', c.iniciarGps),
+                      if (c.mensagem != null)
+                        _faixa(const Color(0xFF5D4037), c.mensagem!),
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            // encolhe em telas baixas em vez de sobrepor
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.bottomRight,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  _redondo('Minha localização',
+                                      Icons.my_location, _centralizar),
+                                  if (!_navegando) ...[
+                                    _redondo(
+                                        'Camadas', Icons.layers, _camadas),
+                                    _redondo('Comunidade', Icons.groups,
+                                        _comunidade),
+                                  ],
+                                  _redondo(
+                                      'Orientação', Icons.explore, _orientacao,
+                                      ativo: _girar),
+                                  const SizedBox(height: 16),
+                                  SizedBox(
+                                    width: 76,
+                                    height: 76,
+                                    child: FloatingActionButton(
+                                      heroTag: 'comunicar',
+                                      tooltip: 'Comunicar ocorrência',
+                                      backgroundColor: const Color(0xFFFFB300),
+                                      foregroundColor: Colors.black,
+                                      shape: const CircleBorder(),
+                                      onPressed: () =>
+                                          abrirComunicar(context, c),
+                                      child: const Icon(Icons.add_alert,
+                                          size: 38),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: ColoredBox(
+                          color: Colors.white70,
+                          child: Text(
+                              cartoKey == ''
+                                  ? '© OpenStreetMap contributors'
+                                  : '© OpenStreetMap contributors, © CARTO',
+                              style: TextStyle(
+                                  fontSize: 10, color: Colors.black)),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      barra ?? Painel(c),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
 }

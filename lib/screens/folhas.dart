@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controller.dart';
 import '../models.dart';
+import '../rota.dart';
 
 void avisar(ScaffoldMessengerState m, String texto) =>
     m.showSnackBar(SnackBar(content: Text(texto)));
@@ -13,16 +14,35 @@ Future<void> abrirComunicar(BuildContext context, AppController c) async {
     showDragHandle: true,
     builder: (ctx) => SafeArea(
       child: SingleChildScrollView(
-        child: Column(
-          children: [
-            for (final cat in Categoria.values)
-              ListTile(
-                minTileHeight: 56,
-                leading: Icon(cat.icone, color: cat.cor, size: 32),
-                title: Text(cat.rotulo, style: const TextStyle(fontSize: 18)),
-                onTap: () => Navigator.pop(ctx, cat),
-              ),
-          ],
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: LayoutBuilder(
+          builder: (_, limites) => Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final cat in Categoria.values)
+                SizedBox(
+                  width: (limites.maxWidth - 8) / 2,
+                  child: Material(
+                    color: cat.cor.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(18),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => Navigator.pop(ctx, cat),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 12, horizontal: 6),
+                        child: Column(children: [
+                          Icon(cat.icone, color: cat.cor, size: 36),
+                          const SizedBox(height: 4),
+                          Text(cat.rotulo, textAlign: TextAlign.center),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     ),
@@ -105,6 +125,11 @@ class _PublicarState extends State<_Publicar> {
                     child: Text(
                         _enviando ? 'Publicando…' : 'Publicar neste local'),
                   ),
+                  TextButton(
+                    onPressed:
+                        _enviando ? null : () => Navigator.pop(context),
+                    child: const Text('Cancelar'),
+                  ),
                 ],
               ),
             ),
@@ -168,6 +193,10 @@ class _Detalhe extends StatelessWidget {
             const SizedBox(height: 8),
             Text('${textoData(a.criadoEm)} · '
                 '${textoDistancia(c.posicao, a.ponto)}'),
+            FutureBuilder<String>(
+              future: enderecoAproximado(a.ponto),
+              builder: (_, s) => Text(s.data ?? 'Buscando endereço…'),
+            ),
             Text('Por ${a.autor}'),
             if (a.comentario != null) ...[
               const SizedBox(height: 8),
@@ -188,7 +217,7 @@ class _Detalhe extends StatelessWidget {
                       ? null
                       : () => _votar(context, confirmado),
                   icon: const Icon(Icons.thumb_up),
-                  label: const Text('Confirmar aviso'),
+                  label: const Text('Ainda existe'),
                 ),
                 const SizedBox(height: 8),
               ],
