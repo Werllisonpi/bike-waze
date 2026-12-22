@@ -76,6 +76,10 @@ O APK de teste é assinado com chave de depuração. Se um APK novo não instala
 
 Tela única com mapa, cabeçalho, botões laterais, painel inferior, navegação, perfil e configurações. Ainda não há: voz, notificações push, foto de perfil, respostas em comentários e ligar/desligar pontos de interesse.
 
+## Votos (0.4)
+
+Toque no ícone para votar 👍 ou 👎. Três votos de falso, em maioria, removem o alerta. O autor não vota no próprio alerta. Depois de 7 dias só continuam os ativos com 3 ou mais confirmações.
+
 ## Rotas (0.2)
 
 - Botão de rota no mapa (**Para onde?**) ou endereço aberto por outro app (links `geo:` e `google.navigation:`).

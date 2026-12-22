@@ -204,6 +204,7 @@ class _Detalhe extends StatelessWidget {
             ],
             const SizedBox(height: 8),
             Text('${a.contar(confirmado)} confirmação(ões) · '
+                '${a.contar(falso)} disseram que é falso · '
                 '${a.contar(resolvido)} informaram resolvido'),
             const SizedBox(height: 16),
             if (a.pendente)
@@ -218,6 +219,15 @@ class _Detalhe extends StatelessWidget {
                       : () => _votar(context, confirmado),
                   icon: const Icon(Icons.thumb_up),
                   label: const Text('Ainda existe'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(64, 52)),
+                  onPressed:
+                      voto == falso ? null : () => _votar(context, falso),
+                  icon: const Icon(Icons.thumb_down),
+                  label: const Text('Alerta falso'),
                 ),
                 const SizedBox(height: 8),
               ],

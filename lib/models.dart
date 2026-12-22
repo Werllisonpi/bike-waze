@@ -26,6 +26,11 @@ enum Categoria {
 
 const confirmado = 'confirmado';
 const resolvido = 'resolvido';
+const falso = 'falso';
+
+/// Mesmos limites do banco de dados.
+const votosParaRemover = 3;
+const confirmacoesParaManter = 3;
 
 class Aviso {
   Aviso({
@@ -59,13 +64,25 @@ class Aviso {
   bool get ativo => status == 'ativo';
   int contar(String tipo) => votos.values.where((v) => v == tipo).length;
 
-  /// Mesma regra do banco: o autor, ou duas outras pessoas, encerram o aviso.
+  /// Mesma regra do banco: o autor, ou duas outras pessoas, encerram o aviso;
+  /// três votos de "falso", em maioria, removem o alerta.
   void votar(String usuario, String tipo) {
     votos[usuario] = tipo;
+    if (!ativo) return;
     if (votos[usuarioId] == resolvido || contar(resolvido) >= 2) {
       status = resolvido;
+    } else if (contar(falso) >= votosParaRemover &&
+        contar(falso) > contar(confirmado)) {
+      status = falso;
     }
   }
+
+  /// Alertas falsos somem. Depois de 7 dias só continuam os ainda ativos e
+  /// bem confirmados.
+  bool get visivel =>
+      status != falso &&
+      (DateTime.now().difference(criadoEm).inDays < 7 ||
+          (ativo && contar(confirmado) >= confirmacoesParaManter));
 
   factory Aviso.deServidor(Map<String, dynamic> m) => Aviso(
         id: m['id'] as String,

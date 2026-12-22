@@ -16,7 +16,7 @@ create table public.avisos (
   longitude double precision not null check (longitude between -180 and 180),
   comentario text check (char_length(comentario) <= 140),
   criado_em timestamptz not null default now(),
-  status text not null default 'ativo' check (status in ('ativo','resolvido')),
+  status text not null default 'ativo' check (status in ('ativo','resolvido','falso')),
   constraint avisos_usuario_id_fkey foreign key (usuario_id)
     references public.usuarios (id) on delete cascade
 );
@@ -25,7 +25,7 @@ create index avisos_criado_em_idx on public.avisos (criado_em desc);
 create table public.confirmacoes (
   aviso_id uuid not null references public.avisos (id) on delete cascade,
   usuario_id uuid not null references public.usuarios (id) on delete cascade,
-  tipo text not null check (tipo in ('confirmado','resolvido')),
+  tipo text not null check (tipo in ('confirmado','resolvido','falso')),
   criado_em timestamptz not null default now(),
   primary key (aviso_id, usuario_id)
 );
@@ -62,16 +62,27 @@ end $$;
 create trigger antes_do_aviso before insert on public.avisos
   for each row execute function public.ajustar_data_aviso();
 
--- Resolvido: quando o autor informa, ou quando 2 outras pessoas informam
+-- Resolvido: o autor, ou 2 outras pessoas. Falso: 3 votos, em maioria
 create function public.aplicar_voto() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare
+  autor boolean; resolvidos int; falsos int; positivos int;
 begin
-  update public.avisos a set status = 'resolvido'
-  where a.id = new.aviso_id and (
-    exists (select 1 from public.confirmacoes c
-            where c.aviso_id = a.id and c.tipo = 'resolvido' and c.usuario_id = a.usuario_id)
-    or (select count(*) from public.confirmacoes c
-        where c.aviso_id = a.id and c.tipo = 'resolvido') >= 2);
+  -- trava o aviso para que votos simultâneos sejam contados em ordem
+  perform 1 from public.avisos a where a.id = new.aviso_id for update;
+  select coalesce(bool_or(c.tipo = 'resolvido' and c.usuario_id = a.usuario_id), false),
+         count(*) filter (where c.tipo = 'resolvido'),
+         count(*) filter (where c.tipo = 'falso'),
+         count(*) filter (where c.tipo = 'confirmado')
+    into autor, resolvidos, falsos, positivos
+  from public.confirmacoes c join public.avisos a on a.id = c.aviso_id
+  where c.aviso_id = new.aviso_id;
+
+  update public.avisos set status = case
+      when autor or resolvidos >= 2 then 'resolvido'
+      when falsos >= 3 and falsos > positivos then 'falso'
+      else status end
+  where id = new.aviso_id and status = 'ativo';
   return new;
 end $$;
 create trigger depois_do_voto after insert or update on public.confirmacoes

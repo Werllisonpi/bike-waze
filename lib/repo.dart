@@ -40,7 +40,8 @@ class SupabaseRepo implements Repo {
       q = q.eq('usuario_id', usuarioId);
     } else {
       final desde = DateTime.now().toUtc().subtract(const Duration(days: 7));
-      q = q.gte('criado_em', desde.toIso8601String());
+      // os antigos ainda ativos entram para o app decidir se continuam
+      q = q.or('status.eq.ativo,criado_em.gte.${desde.toIso8601String()}');
     }
     final linhas = await q
         .order('criado_em', ascending: false)

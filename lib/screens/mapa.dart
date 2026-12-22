@@ -10,6 +10,7 @@ import '../controller.dart';
 import '../models.dart';
 import '../repo.dart';
 import '../rota.dart';
+import 'balao.dart';
 import 'busca.dart';
 import 'config.dart';
 import 'folhas.dart';
@@ -57,6 +58,7 @@ class _TelaMapaState extends State<TelaMapa> {
   LatLng? _ultimaPosicao;
   double _percorrido = 0;
   final _alertados = <String>{};
+  String? _aberto; // alerta com o balão de votos aberto
 
   AppController get c => widget.c;
 
@@ -427,6 +429,7 @@ class _TelaMapaState extends State<TelaMapa> {
         maxZoom: 19,
         interactionOptions: const InteractionOptions(
             flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+        onTap: (_, __) => setState(() => _aberto = null),
         onPositionChanged: (_, comGesto) {
           if (comGesto && _seguir) setState(() => _seguir = false);
         },
@@ -472,7 +475,8 @@ class _TelaMapaState extends State<TelaMapa> {
                   width: 48,
                   height: 48,
                   child: GestureDetector(
-                    onTap: () => abrirDetalhe(context, c, a.id),
+                    onTap: () => setState(
+                        () => _aberto = _aberto == a.id ? null : a.id),
                     child: Opacity(
                       opacity: a.pendente ? 0.5 : 1,
                       child: CircleAvatar(
@@ -498,6 +502,23 @@ class _TelaMapaState extends State<TelaMapa> {
                   ),
                 ),
             if (posicao != null) _bicicleta(posicao),
+            // por último, para ficar acima dos outros ícones
+            if (ajustes.verOcorrencias)
+              for (final a
+                  in c.avisos.where((a) => a.id == _aberto && a.ativo))
+                Marker(
+                  point: a.ponto,
+                  width: 220,
+                  height: 116,
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 28),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Balao(c, a),
+                    ),
+                  ),
+                ),
           ],
         ),
       ],

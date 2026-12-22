@@ -1,7 +1,7 @@
 name: bike_waze
 description: Mapa colaborativo para ciclistas e entregadores (versão de testes).
 publish_to: none
-version: 0.3.0+3
+version: 0.4.0+4
 
 environment:
   sdk: ">=3.6.0 <4.0.0"

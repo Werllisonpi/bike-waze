@@ -9,7 +9,9 @@ Widget itemAviso(BuildContext context, AppController c, Aviso a) {
       ? ' · AGUARDANDO ENVIO'
       : a.ativo
           ? ''
-          : ' · RESOLVIDO';
+          : a.status == falso
+              ? ' · REMOVIDO COMO FALSO'
+              : ' · RESOLVIDO';
   return ListTile(
     leading: Icon(a.categoria.icone, color: a.categoria.cor, size: 32),
     title: Text('${a.categoria.rotulo}$situacao'),

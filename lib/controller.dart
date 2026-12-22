@@ -62,7 +62,10 @@ class AppController extends ChangeNotifier {
   /// Pendentes primeiro, depois os do servidor.
   List<Aviso> get avisos {
     final ids = _remotos.map((a) => a.id).toSet();
-    return [...pendentes.where((p) => !ids.contains(p.id)), ..._remotos];
+    return [
+      ...pendentes.where((p) => !ids.contains(p.id)),
+      ..._remotos.where((a) => a.visivel),
+    ];
   }
 
   void _notificar() {

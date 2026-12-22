@@ -72,6 +72,27 @@ select esperar((select latitude is null from localizacoes), 'desligar apaga a po
 set app.uid = '00000000-0000-0000-0000-00000000000b';
 select esperar((select count(*) from localizacoes) = 0, 'B deixa de ver A');
 
+-- alerta falso
+reset role;
+insert into auth.users values
+  ('00000000-0000-0000-0000-00000000000d', '{}'),
+  ('00000000-0000-0000-0000-00000000000e', '{}');
+set role authenticated;
+set app.uid = '00000000-0000-0000-0000-00000000000a';
+insert into avisos (id, usuario_id, categoria, latitude, longitude) values
+  ('10000000-0000-0000-0000-000000000009', auth.uid(), 'acidente', 0, 0);
+select deve_falhar($q$insert into confirmacoes values ('10000000-0000-0000-0000-000000000009', auth.uid(), 'falso')$q$, 'autor não vota falso no próprio alerta');
+set app.uid = '00000000-0000-0000-0000-00000000000b';
+insert into confirmacoes values ('10000000-0000-0000-0000-000000000009', auth.uid(), 'falso');
+set app.uid = '00000000-0000-0000-0000-00000000000c';
+insert into confirmacoes values ('10000000-0000-0000-0000-000000000009', auth.uid(), 'falso');
+select esperar((select status from avisos where id = '10000000-0000-0000-0000-000000000009') = 'ativo', 'dois votos de falso ainda não removem');
+set app.uid = '00000000-0000-0000-0000-00000000000d';
+insert into confirmacoes values ('10000000-0000-0000-0000-000000000009', auth.uid(), 'falso');
+select esperar((select status from avisos where id = '10000000-0000-0000-0000-000000000009') = 'falso', 'três votos de falso removem');
+set app.uid = '00000000-0000-0000-0000-00000000000e';
+select deve_falhar($q$insert into confirmacoes values ('10000000-0000-0000-0000-000000000009', auth.uid(), 'confirmado')$q$, 'alerta removido não recebe votos');
+
 -- posição antiga fica invisível
 reset role;
 update localizacoes set compartilhando = true, latitude = 1, longitude = 1;

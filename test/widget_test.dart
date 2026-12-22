@@ -84,4 +84,28 @@ void main() {
     expect(textoDistancia(p, p), 'a ~0 m');
     expect(textoDistancia(p, const LatLng(0.02, 0)), contains('km'));
   });
+
+  test('três votos de falso removem o alerta, se forem maioria', () {
+    Aviso novo() => Aviso(
+        id: '1',
+        usuarioId: 'a',
+        autor: 'A',
+        categoria: Categoria.acidente,
+        ponto: DemoRepo.centro,
+        criadoEm: DateTime.now());
+    final x = novo()
+      ..votar('b', falso)
+      ..votar('c', falso);
+    expect(x.visivel, isTrue);
+    x.votar('d', falso);
+    expect(x.visivel, isFalse);
+    final y = novo();
+    for (final u in ['b', 'c', 'd']) {
+      y.votar(u, confirmado);
+    }
+    for (final u in ['e', 'f', 'g']) {
+      y.votar(u, falso);
+    }
+    expect(y.ativo, isTrue);
+  });
 }
