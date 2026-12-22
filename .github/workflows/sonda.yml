@@ -1,17 +1,12 @@
-# Temporário: compara servidores do OpenStreetMap. Não vai para a main.
+# Temporário: baixa os limites dos bairros. Não vai para a main.
 name: Sonda
 on: { push: { branches: [teste-dados-reais] } }
 jobs:
   sonda:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - run: |
-          A='[out:json][timeout:25];relation["boundary"="administrative"]["admin_level"="10"]["name"](around:6000,-22.8236,-43.3435);out geom;'
-          B='[out:json][timeout:25];nwr["place"~"^(suburb|neighbourhood|quarter)$"]["name"](around:6000,-22.8236,-43.3435);out center 200;'
-          for h in overpass-api.de overpass.private.coffee; do
-            for q in "$A" "$B"; do
-              curl -sS -m 90 -G -A 'BikeWaze/0.5 (br.com.bikewaze.bike_waze)' --data-urlencode "data=$q" -o r.json -w "SONDA $h status=%{http_code} bytes=%{size_download} s=%{time_total} " "https://$h/api/interpreter" || true
-              jq -r '[.elements[].tags.name]|join(", ")' r.json 2>/dev/null || head -c 300 r.json | tr '\n' ' '
-              echo; rm -f r.json; sleep 10
-            done
-          done
+          python3 tool/gerar_bairros.py > b.json
+          wc -c b.json
+          gzip -9c b.json | base64 -w 2000 | sed 's/^/DADO:/'
