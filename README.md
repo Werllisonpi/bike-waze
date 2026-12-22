@@ -15,13 +15,14 @@ Somente leitura: não aceita pedidos, não altera GPS, não modifica o app do iF
         data/     Room e preferências
         ui/       Início, Custos, Calibrar, Histórico, Repasse
 
-## Como rodar
-Abra a pasta no Android Studio (JDK 17+) e sincronize; ele gera o que faltar do Gradle.
-O zip não inclui o Gradle Wrapper. Testes: `gradle :core:test`.
+## Gerar o APK
+Cada envio a este branch roda o workflow "Gerar APK". Em **Actions**, abra a execução mais recente,
+baixe `rotalucro-apk`, extraia o `app-debug.apk` e instale no celular Android (8+).
+No computador: Android Studio, ou `gradle :core:test :app:assembleDebug`.
 
 ## O que foi verificado
-- `core/`: compilado e 17 testes passando (Kotlin 2.0.21).
-- `app/`: NÃO compilado (sem Android SDK no ambiente de criação). Espere ajustes de versão.
+- `core/`: 17 testes passando.
+- `app/`: compila e gera APK no GitHub Actions. Ainda NÃO foi executado em um aparelho.
 - Textos dos testes e do card simulado são inventados, não são capturas do iFood.
 - Latência < 500 ms e consumo de bateria: não medidos.
 
