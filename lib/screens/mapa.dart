@@ -645,6 +645,14 @@ class _TelaMapaState extends State<TelaMapa> {
                   ),
             ]);
           }),
+        // ao marcar uma área, nenhum ícone pode engolir o toque
+        if (_desenho != null)
+          CircleLayer(circles: [
+            for (final p in _desenho!)
+              CircleMarker(
+                  point: p, radius: 6, color: const Color(0xFFAB47BC)),
+          ])
+        else
         MarkerLayer(
           rotate: true,
           markers: [

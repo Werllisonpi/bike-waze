@@ -117,6 +117,7 @@ void main() {
       // o mapa espera para ver se é um toque duplo
       await t.pump(const Duration(milliseconds: 500));
     }
+    expect(find.textContaining('(3 pontos)'), findsOneWidget);
     await t.tap(find.text('Salvar área'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'Teste');
