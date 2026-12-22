@@ -110,14 +110,14 @@ class TelaConfig extends StatelessWidget {
                         'sem atualização. Avisos publicados mostram seu apelido '
                         'e o local. Mensagens do chat de bairro são públicas. Buscas e rotas são enviadas a serviços do '
                         'OpenStreetMap. O histórico de pedaladas fica só neste '
-                        'celular.'),
+                        'celular. Os administradores podem apagar avisos e mensagens.'),
               ),
               ListTile(
                 leading: const Icon(Icons.info),
                 title: const Text('Sobre o aplicativo'),
                 onTap: () => _texto(
                     context,
-                    'Bike Waze 0.3',
+                    'Bike Waze 0.6',
                     'Versão de testes para entregadores de bicicleta. Mapa, '
                         'busca e rotas: OpenStreetMap, Nominatim e FOSSGIS.'),
               ),

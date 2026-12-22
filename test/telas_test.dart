@@ -25,7 +25,6 @@ void main() {
     for (final dica in [
       'Minha localização',
       'Camadas',
-      'Comunidade',
       'Orientação',
     ]) {
       expect(find.byTooltip(dica), findsOneWidget);
@@ -50,7 +49,7 @@ void main() {
     await t.tap(find.byTooltip('Camadas'));
     await t.pumpAndSettle();
     await fechar();
-    await t.tap(find.byTooltip('Comunidade'));
+    await t.tap(find.text('comunidade'));
     await t.pumpAndSettle();
     await fechar();
     await t.tap(find.text('ocorrências'));
@@ -60,7 +59,11 @@ void main() {
 
     await t.tap(find.byTooltip('Perfil'));
     await t.pumpAndSettle();
-    expect(find.text('Histórico de pedaladas'), findsOneWidget);
+    await t.tap(find.text('Quilômetros e rotas'));
+    await t.pumpAndSettle();
+    expect(find.text('Rotas percorridas'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
     await t.pageBack();
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Configurações'));

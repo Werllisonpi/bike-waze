@@ -110,7 +110,8 @@ class _ChatState extends State<_Chat> {
   }
 
   Future<void> _opcoes(Mensagem m) async {
-    final minha = m.usuarioId == widget.c.repo.usuarioId;
+    final minha =
+        m.usuarioId == widget.c.repo.usuarioId || widget.c.admin;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(

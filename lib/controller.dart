@@ -8,6 +8,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import 'areas.dart';
+import 'estatisticas.dart';
 import 'models.dart';
 import 'repo.dart';
 
@@ -26,6 +28,19 @@ class AppController extends ChangeNotifier {
   bool online = true;
   bool compartilhando = false;
   String? mensagem;
+  bool admin = false;
+  List<AreaRisco> areas = [];
+
+  /// Metros pedalados por dia, guardados só neste celular.
+  Map<String, double> dias = {};
+  LatLng? _anterior;
+  double _semSalvar = 0;
+  DateTime _areasEm = DateTime(2000);
+
+  double get metrosTotais => dias.values.fold(0, (a, b) => a + b);
+  List<Zona> get zonas => zonasAEvitar(areas, avisos);
+  String get _chaveDias => 'dias_${repo.usuarioId}';
+  String get _chaveAreas => 'areas_${repo.usuarioId}';
 
   List<Aviso> _remotos = [];
   List<Aviso> pendentes = [];
@@ -49,16 +64,77 @@ class AppController extends ChangeNotifier {
       meus.fold(0, (total, a) => total + a.contar(confirmado));
 
   /// Guarda o histórico somente neste celular.
-  Future<void> registrarPedalada(String destino, double metros) async {
-    pedaladas = [Pedalada(destino, metros, DateTime.now()), ...pedaladas]
-        .take(50)
-        .toList();
+  Future<void> registrarPedalada(String destino, double metros,
+      [int segundos = 0]) async {
+    pedaladas = [
+      Pedalada(destino, metros, DateTime.now(), segundos),
+      ...pedaladas
+    ].take(500).toList();
     _notificar();
     if (demo) return;
     final p = await SharedPreferences.getInstance();
     await p.setString(_chavePedaladas,
         jsonEncode([for (final x in pedaladas) x.paraMapa()]));
   }
+
+  /// Soma o trecho desde a última posição, se foi mesmo pedalando.
+  void contarTrecho(LatLng p, double velocidade, double precisao) {
+    final de = _anterior;
+    if (de == null || precisao > 30) {
+      if (precisao <= 30) _anterior = p;
+      return;
+    }
+    final m = const Distance().as(LengthUnit.Meter, de, p).toDouble();
+    _anterior = p;
+    if (!trechoValido(m, velocidade, precisao)) return;
+    final hoje = chaveDia(DateTime.now());
+    dias[hoje] = (dias[hoje] ?? 0) + m;
+    _semSalvar += m;
+    if (_semSalvar >= 200) salvarDias();
+  }
+
+  Future<void> salvarDias() async {
+    _semSalvar = 0;
+    if (demo) return;
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_chaveDias, jsonEncode(dias));
+  }
+
+  /// Áreas de risco e permissão de administrador (a cada 5 minutos).
+  Future<void> carregarAreas({bool agora = false}) async {
+    if (!agora && DateTime.now().difference(_areasEm).inMinutes < 5) return;
+    try {
+      final novas = await repo.areas();
+      admin = await repo.souAdmin();
+      areas = novas;
+      _areasEm = DateTime.now();
+      if (!demo) {
+        final p = await SharedPreferences.getInstance();
+        await p.setString(_chaveAreas,
+            jsonEncode([for (final a in areas) a.paraMapa()]));
+      }
+    } catch (e) {
+      debugPrint('Falha ao carregar áreas: $e');
+    }
+    _notificar();
+  }
+
+  Future<bool> _comoAdmin(Future<void> Function() acao) async {
+    try {
+      await acao();
+    } catch (_) {
+      return false;
+    }
+    await carregarAreas(agora: true);
+    await atualizar();
+    return true;
+  }
+
+  Future<bool> criarArea(String nome, TipoArea tipo, List<LatLng> pontos) =>
+      _comoAdmin(() => repo.criarArea(nome, tipo, pontos));
+  Future<bool> apagarArea(String id) => _comoAdmin(() => repo.apagarArea(id));
+  Future<bool> apagarAviso(String id) =>
+      _comoAdmin(() => repo.apagarAviso(id));
 
   /// Pendentes primeiro, depois os do servidor.
   List<Aviso> get avisos {
@@ -121,6 +197,31 @@ class AppController extends ChangeNotifier {
       pedaladas = [];
     }
     _remotos = ler(_chaveCopia);
+    try {
+      areas = [
+        for (final m in jsonDecode(p.getString(_chaveAreas) ?? '[]') as List)
+          AreaRisco.deMapa(m as Map<String, dynamic>)
+      ];
+    } catch (_) {
+      areas = [];
+    }
+    try {
+      final salvo = p.getString(_chaveDias);
+      if (salvo != null) {
+        dias = {
+          for (final e in (jsonDecode(salvo) as Map).entries)
+            e.key as String: (e.value as num).toDouble()
+        };
+      } else {
+        // versão anterior: aproveita o que já estava no histórico
+        for (final x in pedaladas) {
+          final dia = chaveDia(x.data);
+          dias[dia] = (dias[dia] ?? 0) + x.metros;
+        }
+      }
+    } catch (_) {
+      dias = {};
+    }
     _notificar();
   }
 
@@ -154,6 +255,7 @@ class AppController extends ChangeNotifier {
             posicao = LatLng(pos.latitude, pos.longitude);
             precisao = pos.accuracy;
             if (pos.speed > 1) direcao = pos.heading;
+            contarTrecho(posicao!, pos.speed, pos.accuracy);
             erroGps = null;
             _notificar();
           }, onError: (_) {
@@ -176,10 +278,14 @@ class AppController extends ChangeNotifier {
     _timer = Timer.periodic(const Duration(seconds: 10), (_) => atualizar());
   }
 
-  void pausar() => _timer?.cancel();
+  void pausar() {
+    _timer?.cancel();
+    if (_semSalvar > 0) salvarDias();
+  }
 
   Future<void> atualizar() async {
     await enviarPendentes();
+    await carregarAreas();
     try {
       if (compartilhando && posicao != null) {
         await repo.compartilhar(posicao);

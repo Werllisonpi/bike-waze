@@ -81,7 +81,14 @@ class BarraRota extends StatelessWidget {
     required this.aoIniciar,
     required this.aoEncerrar,
     this.aoRecalcular,
+    this.opcoes = const [],
+    this.escolhida = 0,
+    this.aoEscolher,
   });
+
+  final List<Opcao> opcoes;
+  final int escolhida;
+  final ValueChanged<int>? aoEscolher;
 
   final String titulo;
   final String destino;
@@ -90,6 +97,49 @@ class BarraRota extends StatelessWidget {
   final VoidCallback? aoIniciar;
   final VoidCallback aoEncerrar;
   final VoidCallback? aoRecalcular;
+
+  Widget _opcao(BuildContext context, int i) {
+    final o = opcoes[i];
+    final marcada = i == escolhida;
+    final cores = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: marcada ? cores.primaryContainer : cores.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => aoEscolher?.call(i),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(children: [
+              Icon(o.avaliacao.limpa ? Icons.verified_user : Icons.warning,
+                  size: 20,
+                  color: o.avaliacao.limpa
+                      ? const Color(0xFF66BB6A)
+                      : const Color(0xFFEF5350)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        'Rota ${i + 1} · ${textoMetros(o.rota.metros)} · '
+                        '${(o.rota.segundos / 60).ceil()} min',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(o.avaliacao.resumo,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12)),
+                  ],
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Card(
@@ -113,6 +163,24 @@ class BarraRota extends StatelessWidget {
                       onPressed: aoRecalcular),
               ]),
               Text(destino, maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (!navegando && opcoes.length > 1)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 160),
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.only(top: 4),
+                    children: [
+                      for (var i = 0; i < opcoes.length; i++)
+                        _opcao(context, i),
+                    ],
+                  ),
+                )
+              else if (opcoes.isNotEmpty)
+                Text(opcoes[escolhida].avaliacao.resumo,
+                    style: TextStyle(
+                        color: opcoes[escolhida].avaliacao.limpa
+                            ? const Color(0xFF66BB6A)
+                            : const Color(0xFFEF5350))),
               if (alertas > 0)
                 Text('⚠ $alertas alerta(s) no percurso',
                     style: const TextStyle(color: Color(0xFFFFB300))),

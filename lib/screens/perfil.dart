@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../controller.dart';
-import '../models.dart';
 import 'avisos.dart';
 import 'config.dart';
+import 'estatisticas.dart';
 
 class TelaPerfil extends StatelessWidget {
   const TelaPerfil(this.c, {super.key, required this.aoSair});
@@ -69,20 +69,19 @@ class TelaPerfil extends StatelessWidget {
                       MaterialPageRoute<void>(
                           builder: (_) => TelaConfig(c, aoSair: aoSair))),
                 ),
-                const Divider(),
-                const ListTile(title: Text('Histórico de pedaladas')),
-                if (c.pedaladas.isEmpty)
+                ListTile(
+                  leading: const Icon(Icons.bar_chart),
+                  title: const Text('Quilômetros e rotas'),
+                  subtitle: Text('${textoKm(c.metrosTotais)} percorridos'),
+                  onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                          builder: (_) => TelaEstatisticas(c))),
+                ),
+                if (c.admin)
                   const ListTile(
-                      subtitle: Text('Suas navegações encerradas aparecem '
-                          'aqui. O histórico fica só neste celular.')),
-                for (final p in c.pedaladas)
-                  ListTile(
-                    leading: const Icon(Icons.pedal_bike),
-                    title: Text(p.destino,
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(
-                        '${textoData(p.data)} · ${textoMetros(p.metros)}'),
-                  ),
+                      leading: Icon(Icons.shield),
+                      title: Text('Conta de administrador')),
                 const Divider(),
                 const ListTile(title: Text('Minhas ocorrências')),
                 for (final a in c.meus) itemAviso(context, c, a),

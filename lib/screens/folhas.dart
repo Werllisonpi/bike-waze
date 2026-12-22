@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controller.dart';
 import '../models.dart';
 import '../rota.dart';
+import 'admin.dart';
 
 void avisar(ScaffoldMessengerState m, String texto) =>
     m.showSnackBar(SnackBar(content: Text(texto)));
@@ -207,6 +208,18 @@ class _Detalhe extends StatelessWidget {
                 '${a.contar(falso)} disseram que é falso · '
                 '${a.contar(resolvido)} informaram resolvido'),
             const SizedBox(height: 16),
+            if (c.admin && !a.pendente)
+              TextButton.icon(
+                onPressed: () async {
+                  final mensageiro = ScaffoldMessenger.of(context);
+                  if (!await confirmar(context, 'Apagar este aviso?')) return;
+                  final ok = await c.apagarAviso(a.id);
+                  avisar(mensageiro,
+                      ok ? 'Aviso apagado.' : 'Não foi possível apagar.');
+                },
+                icon: const Icon(Icons.delete),
+                label: const Text('Apagar aviso (ADM)'),
+              ),
             if (a.pendente)
               const Text('Aguardando envio.')
             else if (!a.ativo)

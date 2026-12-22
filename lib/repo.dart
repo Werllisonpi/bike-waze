@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'areas.dart';
 import 'models.dart';
 
 /// O servidor recusou o aviso de forma definitiva (não adianta reenviar).
@@ -28,6 +29,17 @@ abstract class Repo {
 
   /// Devolve a função que encerra a escuta.
   Future<void> Function() ouvirBairro(int bairroId, void Function() aoMudar);
+
+  Future<bool> souAdmin();
+  Future<List<AreaRisco>> areas();
+
+  // Só o administrador consegue; o banco recusa os demais.
+  Future<void> criarArea(String nome, TipoArea tipo, List<LatLng> pontos);
+  Future<void> apagarArea(String id);
+  Future<void> apagarAviso(String id);
+
+  /// Últimas mensagens de todos os bairros, para o administrador.
+  Future<List<Mensagem>> moderacao();
 }
 
 class SupabaseRepo implements Repo {
@@ -199,6 +211,69 @@ class SupabaseRepo implements Repo {
   }
 
   @override
+  Future<bool> souAdmin() async =>
+      await client.rpc<bool>('sou_admin').timeout(const Duration(seconds: 10));
+
+  @override
+  Future<List<AreaRisco>> areas() async {
+    final linhas = await client
+        .from('areas_risco')
+        .select('id, nome, tipo, pontos')
+        .order('criado_em')
+        .timeout(const Duration(seconds: 10));
+    return linhas.map(AreaRisco.deMapa).toList();
+  }
+
+  @override
+  Future<void> criarArea(String nome, TipoArea tipo, List<LatLng> pontos) =>
+      client.from('areas_risco').insert({
+        'nome': nome,
+        'tipo': tipo.name,
+        'pontos': [
+          for (final p in pontos) [p.latitude, p.longitude]
+        ],
+      }).timeout(const Duration(seconds: 10));
+
+  // Sem permissão o banco não apaga nada e não dá erro: confere o retorno.
+  Future<void> _apagar(String tabela, String id) async {
+    final apagadas = await client
+        .from(tabela)
+        .delete()
+        .eq('id', id)
+        .select('id')
+        .timeout(const Duration(seconds: 10));
+    if (apagadas.isEmpty) throw Exception('nada apagado');
+  }
+
+  @override
+  Future<void> apagarArea(String id) => _apagar('areas_risco', id);
+
+  @override
+  Future<void> apagarAviso(String id) => _apagar('avisos', id);
+
+  @override
+  Future<List<Mensagem>> moderacao() async {
+    final linhas = await client
+        .from('mensagens')
+        .select('id, usuario_id, texto, criado_em, oculta, '
+            'usuarios!mensagens_usuario_id_fkey(nome)')
+        .order('criado_em', ascending: false)
+        .limit(50)
+        .timeout(const Duration(seconds: 10));
+    return [
+      for (final m in linhas)
+        Mensagem(
+          m['id'] as String,
+          m['usuario_id'] as String,
+          (m['usuarios'] as Map?)?['nome'] as String? ?? 'Ciclista',
+          m['texto'] as String,
+          DateTime.parse(m['criado_em'] as String).toLocal(),
+          m['oculta'] as bool,
+        )
+    ];
+  }
+
+  @override
   void ouvir(void Function() aoMudar) {
     var canal = client.channel('mudancas');
     for (final tabela in ['avisos', 'confirmacoes']) {
@@ -312,4 +387,25 @@ class DemoRepo implements Repo {
   @override
   Future<void> Function() ouvirBairro(int bairroId, void Function() aoMudar) =>
       () async {};
+
+  final _areas = <AreaRisco>[];
+
+  @override
+  Future<bool> souAdmin() async => false;
+  @override
+  Future<List<AreaRisco>> areas() async => List.of(_areas);
+  @override
+  Future<void> criarArea(
+          String nome, TipoArea tipo, List<LatLng> pontos) async =>
+      _areas.add(AreaRisco(
+          '${DateTime.now().microsecondsSinceEpoch}', nome, tipo, pontos));
+  @override
+  Future<void> apagarArea(String id) async =>
+      _areas.removeWhere((a) => a.id == id);
+  @override
+  Future<void> apagarAviso(String id) async =>
+      _lista.removeWhere((a) => a.id == id);
+  @override
+  Future<List<Mensagem>> moderacao() async =>
+      [for (final l in _conversas.values) ...l];
 }
