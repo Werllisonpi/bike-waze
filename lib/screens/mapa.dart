@@ -66,6 +66,7 @@ class _TelaMapaState extends State<TelaMapa> {
   LatLng? _bairrosDe;
   DateTime _bairrosTentativa = DateTime(2000);
   bool _buscandoBairros = false;
+  bool _falhaBairros = false;
 
   Future<void> _carregarBairros(LatLng p) async {
     if (_buscandoBairros || !ajustes.verBairros || mapaSemBlocos) return;
@@ -80,10 +81,12 @@ class _TelaMapaState extends State<TelaMapa> {
         setState(() {
           _bairros = lista;
           _bairrosDe = p;
+          _falhaBairros = false;
         });
       }
     } catch (_) {
       // sem internet ou serviço ocupado: tenta de novo depois de 1 minuto
+      if (mounted) setState(() => _falhaBairros = true);
     }
     _buscandoBairros = false;
   }
@@ -448,6 +451,41 @@ class _TelaMapaState extends State<TelaMapa> {
         }),
       );
 
+  /// Nome do bairro com o balão de chat ao lado. Roxo: pode entrar.
+  Widget _rotuloBairro(BuildContext context, Bairro b) {
+    final p = c.posicao;
+    final aqui = p != null && b.contem(p);
+    return Center(
+      child: GestureDetector(
+        onTap: () => abrirChat(context, c, b),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(b.nome,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black)),
+            ),
+          ),
+          const SizedBox(width: 4),
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: aqui ? const Color(0xFF6A1B9A) : Colors.grey,
+            child: const Icon(Icons.chat_bubble, size: 18, color: Colors.white),
+          ),
+        ]),
+      ),
+    );
+  }
+
   Widget _camadaMapa() {
     final posicao = c.posicao;
     final escuro = ajustes.mapaEscuro;
@@ -496,19 +534,9 @@ class _TelaMapaState extends State<TelaMapa> {
                 if (camera.visibleBounds.contains(b.centro))
                   Marker(
                     point: b.centro,
-                    width: 40,
-                    height: 40,
-                    child: GestureDetector(
-                      onTap: () => abrirChat(context, c, b),
-                      child: Tooltip(
-                        message: 'Chat de ${b.nome}',
-                        child: const CircleAvatar(
-                          backgroundColor: Color(0xFF6A1B9A),
-                          child:
-                              Icon(Icons.forum, size: 20, color: Colors.white),
-                        ),
-                      ),
-                    ),
+                    width: 180,
+                    height: 44,
+                    child: _rotuloBairro(context, b),
                   ),
             ]);
           }),
@@ -638,6 +666,9 @@ class _TelaMapaState extends State<TelaMapa> {
                       if (c.erroGps != null)
                         _faixa(const Color(0xFF5D4037),
                             '${c.erroGps} Toque para tentar.', c.iniciarGps),
+                      if (_falhaBairros && ajustes.verBairros)
+                        _faixa(const Color(0xFF5D4037),
+                            'Não carregou os bairros. Tentando de novo.'),
                       if (c.mensagem != null)
                         _faixa(const Color(0xFF5D4037), c.mensagem!),
                       Expanded(

@@ -7,7 +7,17 @@ import '../controller.dart';
 import '../models.dart';
 import 'folhas.dart';
 
+bool _estaNo(AppController c, Bairro bairro) {
+  final p = c.posicao;
+  return p != null && bairro.contem(p);
+}
+
 void abrirChat(BuildContext context, AppController c, Bairro bairro) {
+  if (!_estaNo(c, bairro)) {
+    avisar(ScaffoldMessenger.of(context),
+        'Você precisa estar em ${bairro.nome} para entrar no chat.');
+    return;
+  }
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -53,9 +63,21 @@ class _ChatState extends State<_Chat> {
     }
   }
 
+  /// Fecha o chat assim que o GPS mostra a pessoa fora do bairro.
+  void _conferirLugar() {
+    if (!mounted || _estaNo(widget.c, widget.bairro)) return;
+    widget.c.removeListener(_conferirLugar);
+    final rota = ModalRoute.of(context);
+    if (rota == null) return;
+    avisar(ScaffoldMessenger.of(context),
+        'Você saiu de ${widget.bairro.nome}. O chat foi fechado.');
+    Navigator.of(context).removeRoute(rota);
+  }
+
   @override
   void initState() {
     super.initState();
+    widget.c.addListener(_conferirLugar);
     // tempo real só enquanto a conversa está aberta
     _cancelar = widget.c.repo.ouvirBairro(widget.bairro.id, _carregar);
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => _carregar());
@@ -64,6 +86,7 @@ class _ChatState extends State<_Chat> {
 
   @override
   void dispose() {
+    widget.c.removeListener(_conferirLugar);
     _timer?.cancel();
     _cancelar();
     _texto.dispose();
@@ -73,6 +96,7 @@ class _ChatState extends State<_Chat> {
   Future<void> _enviar() async {
     final texto = _texto.text.trim();
     if (texto.isEmpty || _enviando) return;
+    if (!_estaNo(widget.c, widget.bairro)) return _conferirLugar();
     setState(() => _enviando = true);
     final mensageiro = ScaffoldMessenger.of(context);
     try {
