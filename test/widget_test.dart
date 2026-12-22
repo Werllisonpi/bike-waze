@@ -110,25 +110,36 @@ void main() {
     expect(y.ativo, isTrue);
   });
 
-  test('lê os bairros sem repetir', () {
-    final b = lerBairros({
+  test('lê o limite do bairro e sabe quem está dentro', () {
+    Map<String, num> g(num lat, num lon) => {'lat': lat, 'lon': lon};
+    final bairros = lerBairros({
       'elements': [
         {
-          'type': 'way',
-          'id': 7,
-          'center': {'lat': -23.001, 'lon': -46.0},
-          'tags': {'name': 'Centro'}
-        },
-        {
-          'type': 'node',
+          'type': 'relation',
           'id': 5,
-          'lat': -23.0,
-          'lon': -46.0,
-          'tags': {'name': 'Centro'}
+          'bounds': {'minlat': -23, 'maxlat': -22, 'minlon': -44, 'maxlon': -43},
+          'tags': {'name': 'Acari'},
+          // contorno quadrado dividido em dois trechos, como no mapa real
+          'members': [
+            {
+              'type': 'way',
+              'geometry': [g(-23, -44), g(-23, -43), g(-22, -43)]
+            },
+            {
+              'type': 'way',
+              'geometry': [g(-22, -43), g(-22, -44), g(-23, -44)]
+            },
+          ],
         },
       ]
     });
-    expect(b.single.id, 20);
-    expect(b.single.nome, 'Centro');
+    final b = bairros.single;
+    expect(b.nome, 'Acari');
+    expect(b.id, 22);
+    expect(b.centro, const LatLng(-22.5, -43.5));
+    expect(b.contem(const LatLng(-22.5, -43.5)), isTrue);
+    expect(b.contem(const LatLng(-22.5, -42.9)), isFalse);
+    expect(b.contem(const LatLng(-21.9, -43.5)), isFalse);
   });
+
 }

@@ -5,37 +5,61 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class Bairro {
-  const Bairro(this.id, this.nome, this.centro);
+  const Bairro(this.id, this.nome, this.centro, this.limites);
 
   /// Identificador do OpenStreetMap: igual em todos os celulares.
   final int id;
   final String nome;
   final LatLng centro;
+
+  /// Trechos do contorno do bairro.
+  final List<List<LatLng>> limites;
+
+  /// Conta quantas vezes uma linha que sai do ponto cruza o contorno:
+  /// número ímpar significa que o ponto está dentro.
+  bool contem(LatLng p) {
+    var dentro = false;
+    for (final trecho in limites) {
+      for (var i = 1; i < trecho.length; i++) {
+        final a = trecho[i - 1], b = trecho[i];
+        if ((a.latitude > p.latitude) == (b.latitude > p.latitude)) continue;
+        final lng = a.longitude +
+            (p.latitude - a.latitude) /
+                (b.latitude - a.latitude) *
+                (b.longitude - a.longitude);
+        if (p.longitude < lng) dentro = !dentro;
+      }
+    }
+    return dentro;
+  }
 }
 
-const _distancia = Distance();
+LatLng _ponto(Map m) =>
+    LatLng((m['lat'] as num).toDouble(), (m['lon'] as num).toDouble());
 
-/// Lê a resposta do Overpass, sem repetir o mesmo bairro.
+/// Lê a resposta do Overpass (limites de bairro com geometria).
 List<Bairro> lerBairros(Map<String, dynamic> resposta) {
-  const ordem = {'node': 0, 'way': 1, 'relation': 2};
-  final itens = [...resposta['elements'] as List]..sort((a, b) {
-      final t = ordem[a['type']]!.compareTo(ordem[b['type']]!);
-      return t != 0 ? t : (a['id'] as int).compareTo(b['id'] as int);
-    });
   final bairros = <Bairro>[];
-  for (final e in itens) {
+  for (final e in resposta['elements'] as List) {
     final nome = (e['tags'] as Map?)?['name'] as String?;
-    final c = e['center'] ?? e;
-    if (nome == null || c['lat'] == null) continue;
-    final centro = LatLng(
-        (c['lat'] as num).toDouble(), (c['lon'] as num).toDouble());
-    if (bairros.any(
-        (b) => b.nome == nome && _distancia(b.centro, centro) < 2000)) {
-      continue;
+    if (e['type'] != 'relation' || nome == null) continue;
+    final limites = <List<LatLng>>[];
+    LatLng? rotulo;
+    for (final m in e['members'] as List) {
+      if (m['type'] == 'way' && m['geometry'] != null) {
+        limites.add([for (final g in m['geometry'] as List) _ponto(g as Map)]);
+      } else if (m['type'] == 'node' && m['lat'] != null) {
+        rotulo = _ponto(m as Map);
+      }
     }
-    // separa os tipos, que têm numerações independentes no OpenStreetMap
-    final id = (e['id'] as int) * 4 + ordem[e['type']]!;
-    bairros.add(Bairro(id, nome, centro));
+    if (limites.isEmpty) continue;
+    final b = e['bounds'] as Map;
+    final meio = LatLng(
+        ((b['minlat'] as num) + (b['maxlat'] as num)) / 2,
+        ((b['minlon'] as num) + (b['maxlon'] as num)) / 2);
+    // mesma numeração da versão anterior (2 = relação)
+    bairros.add(
+        Bairro((e['id'] as int) * 4 + 2, nome, rotulo ?? meio, limites));
   }
   return bairros;
 }
@@ -45,7 +69,7 @@ Future<List<Bairro>> carregarBairros(LatLng perto) async {
   final p = await SharedPreferences.getInstance();
   Map<String, dynamic>? salvo;
   try {
-    salvo = jsonDecode(p.getString('bairros') ?? 'null')
+    salvo = jsonDecode(p.getString('limites') ?? 'null')
         as Map<String, dynamic>?;
   } catch (_) {
     salvo = null;
@@ -60,9 +84,9 @@ Future<List<Bairro>> carregarBairros(LatLng perto) async {
     }
   }
   final consulta = '[out:json][timeout:25];'
-      'nwr["place"~"^(suburb|neighbourhood|quarter)\$"]["name"]'
+      'relation["boundary"="administrative"]["admin_level"="10"]["name"]'
       '(around:6000,${perto.latitude},${perto.longitude});'
-      'out center 200;';
+      'out geom;';
   final r = await http.get(
     Uri.https('overpass-api.de', '/api/interpreter', {'data': consulta}),
     headers: const {
@@ -73,7 +97,7 @@ Future<List<Bairro>> carregarBairros(LatLng perto) async {
   final resposta =
       jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
   await p.setString(
-      'bairros',
+      'limites',
       jsonEncode({
         'lat': perto.latitude,
         'lng': perto.longitude,
