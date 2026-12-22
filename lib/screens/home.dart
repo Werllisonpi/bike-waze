@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controller.dart';
+import '../rota.dart';
 import 'avisos.dart';
 import 'mapa.dart';
 import 'perfil.dart';
@@ -22,12 +23,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    pedidoDestino.addListener(_irAoMapa);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    pedidoDestino.removeListener(_irAoMapa);
     super.dispose();
+  }
+
+  void _irAoMapa() {
+    if (pedidoDestino.value != null && mounted) setState(() => _aba = 0);
   }
 
   @override

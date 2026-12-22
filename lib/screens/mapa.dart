@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../controller.dart';
 import '../repo.dart';
+import '../rota.dart';
 import 'folhas.dart';
 
 /// Chave gratuita do CARTO (estilo com menos detalhes). Vazia: usa o mapa
@@ -42,6 +44,149 @@ class _TelaMapaState extends State<TelaMapa> {
 
   AppController get c => widget.c;
 
+  LatLng? _destino;
+  String _nomeDestino = '';
+  Rota? _rota;
+  bool _calculando = false;
+  String? _erroRota;
+  DateTime _ultimoCalculo = DateTime(2000);
+  int _pedido = 0; // descarta respostas de pedidos cancelados
+
+  Future<void> _digitarDestino() async {
+    var texto = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Para onde?'),
+        content: TextField(
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Rua, número, cidade'),
+          onChanged: (v) => texto = v,
+          onSubmitted: (_) => Navigator.pop(ctx, true),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Ir')),
+        ],
+      ),
+    );
+    if (ok == true && texto.trim().isNotEmpty) {
+      pedidoDestino.value = Destino(texto: texto.trim());
+    }
+  }
+
+  /// Atende o destino assim que houver posição do GPS.
+  Future<void> _atenderPedido() async {
+    final d = pedidoDestino.value;
+    final aqui = c.posicao;
+    if (d == null || aqui == null || !mounted) return;
+    pedidoDestino.value = null;
+    final meu = ++_pedido;
+    setState(() {
+      _rota = null;
+      _destino = d.ponto;
+      _nomeDestino = d.texto ?? 'Destino recebido';
+      _erroRota = null;
+      _calculando = true;
+    });
+    try {
+      if (d.ponto == null) {
+        final achado = await buscarEndereco(d.texto!, aqui);
+        if (!mounted || meu != _pedido) return;
+        if (achado == null) {
+          setState(() {
+            _calculando = false;
+            _erroRota = 'Endereço não encontrado.';
+          });
+          return;
+        }
+        _destino = achado.$1;
+        _nomeDestino = achado.$2;
+      }
+      await _tracar();
+    } catch (_) {
+      if (!mounted || meu != _pedido) return;
+      setState(() {
+        _calculando = false;
+        _erroRota = 'Não foi possível buscar. Verifique a internet.';
+      });
+    }
+  }
+
+  Future<void> _tracar() async {
+    final de = c.posicao, para = _destino;
+    if (de == null || para == null) return;
+    final meu = _pedido;
+    _ultimoCalculo = DateTime.now();
+    setState(() => _calculando = true);
+    try {
+      final r = await calcularRota(de, para);
+      if (!mounted || meu != _pedido) return;
+      setState(() {
+        _rota = r;
+        _erroRota = null;
+        _calculando = false;
+      });
+      if (_pronto) _mapa.move(c.posicao ?? de, 17);
+    } catch (_) {
+      if (!mounted || meu != _pedido) return;
+      setState(() {
+        _calculando = false;
+        _erroRota = 'Não foi possível calcular a rota.';
+      });
+    }
+  }
+
+  /// Segue o ciclista e refaz a rota se ele sair do caminho.
+  void _acompanhar() {
+    final p = c.posicao, r = _rota;
+    if (p == null || r == null || !_pronto) return;
+    if (p != _ultimaPosicao) {
+      _ultimaPosicao = p;
+      _mapa.move(p, _mapa.camera.zoom);
+      if (!_calculando &&
+          metrosAteRota(p, r.pontos) > 60 &&
+          DateTime.now().difference(_ultimoCalculo).inSeconds >= 20) {
+        _tracar();
+      }
+    }
+  }
+
+  LatLng? _ultimaPosicao;
+
+  void _encerrarRota() {
+    _pedido++;
+    setState(() {
+      _rota = null;
+      _destino = null;
+      _erroRota = null;
+      _calculando = false;
+    });
+  }
+
+  Widget _cartaoRota() {
+    final r = _rota;
+    final resumo = r == null
+        ? (_calculando ? 'Calculando rota…' : _erroRota ?? '')
+        : '${(r.metros / 1000).toStringAsFixed(1).replaceAll('.', ',')} km · '
+            '~${(r.segundos / 60).ceil()} min de bicicleta';
+    return Card(
+      child: ListTile(
+        title: Text(resumo),
+        subtitle: Text(_nomeDestino,
+            maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: IconButton(
+            tooltip: 'Encerrar rota',
+            icon: const Icon(Icons.close),
+            onPressed: _encerrarRota),
+      ),
+    );
+  }
+
   void _centralizar() {
     final p = c.posicao;
     if (p != null) {
@@ -63,12 +208,19 @@ class _TelaMapaState extends State<TelaMapa> {
   void initState() {
     super.initState();
     c.addListener(_primeiraPosicao);
+    c.addListener(_atenderPedido);
+    c.addListener(_acompanhar);
+    pedidoDestino.addListener(_atenderPedido);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _atenderPedido());
     _carregarTema();
   }
 
   @override
   void dispose() {
     c.removeListener(_primeiraPosicao);
+    c.removeListener(_atenderPedido);
+    c.removeListener(_acompanhar);
+    pedidoDestino.removeListener(_atenderPedido);
     _mapa.dispose();
     super.dispose();
   }
@@ -99,8 +251,24 @@ class _TelaMapaState extends State<TelaMapa> {
               tileBuilder:
                   _escuro && cartoKey.isEmpty ? darkModeTileBuilder : null,
             ),
+            if (_rota != null)
+              PolylineLayer(polylines: [
+                Polyline(
+                    points: _rota!.pontos,
+                    strokeWidth: 7,
+                    color: const Color(0xFF2979FF)),
+              ]),
             MarkerLayer(
               markers: [
+                if (_destino != null)
+                  Marker(
+                    point: _destino!,
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.topCenter,
+                    child: const Icon(Icons.location_on,
+                        size: 48, color: Colors.redAccent),
+                  ),
                 for (final a in c.avisos.where((a) => a.ativo))
                   Marker(
                     point: a.ponto,
@@ -163,6 +331,18 @@ class _TelaMapaState extends State<TelaMapa> {
                 : c.online
                     ? 'Conectado'
                     : 'Desconectado'),
+          ),
+        ),
+        if (_calculando || _rota != null || _erroRota != null)
+          Positioned(left: 8, right: 8, top: 56, child: _cartaoRota()),
+        Positioned(
+          right: 16,
+          bottom: 232,
+          child: FloatingActionButton(
+            heroTag: 'destino',
+            tooltip: 'Para onde?',
+            onPressed: _digitarDestino,
+            child: const Icon(Icons.directions),
           ),
         ),
         if (c.erroGps != null)

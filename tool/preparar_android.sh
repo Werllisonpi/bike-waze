@@ -13,6 +13,25 @@ if ! grep -q ACCESS_FINE_LOCATION "$M"; then
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\
     <application|' "$M"
 fi
+# Permite que outros apps abram endereços no Bike Waze
+if ! grep -q 'android:scheme="geo"' "$M"; then
+  sed -i.bak 's|</activity>|\
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>\
+            <intent-filter>\
+                <action android:name="android.intent.action.VIEW"/>\
+                <category android:name="android.intent.category.DEFAULT"/>\
+                <category android:name="android.intent.category.BROWSABLE"/>\
+                <data android:scheme="geo"/>\
+            </intent-filter>\
+            <intent-filter>\
+                <action android:name="android.intent.action.VIEW"/>\
+                <category android:name="android.intent.category.DEFAULT"/>\
+                <category android:name="android.intent.category.BROWSABLE"/>\
+                <data android:scheme="google.navigation"/>\
+            </intent-filter>\
+        </activity>|' "$M"
+fi
+grep -q 'android:scheme="geo"' "$M" || { echo "Falha nos links de mapa"; exit 1; }
 sed -i.bak 's|android:label="[^"]*"|android:label="Bike Waze"|' "$M"
 
 G=android/app/build.gradle.kts

@@ -74,3 +74,10 @@ O APK de teste é assinado com chave de depuração. Se um APK novo não instala
 - Não há mapa offline.
 - O servidor de mapas do openstreetmap.org serve para testes leves. Para muitos usuários, contrate um provedor de mapas (política: https://operations.osmfoundation.org/policies/tiles/).
 - PostGIS não foi necessário nesta versão.
+
+## Rotas (0.2)
+
+- Botão de rota no mapa (**Para onde?**) ou endereço aberto por outro app (links `geo:` e `google.navigation:`).
+- Rota de bicicleta desenhada no mapa, refeita ao sair do caminho. **Sem** voz nem instruções curva a curva.
+- Para aparecer na lista do iFood, o iFood precisa usar o seletor do Android. **Ainda não verificado no aparelho.**
+- O endereço é enviado ao Nominatim e à FOSSGIS (serviços do OpenStreetMap), que só permitem uso leve (até 1 pedido por segundo): troque de provedor antes de ter muitos usuários.

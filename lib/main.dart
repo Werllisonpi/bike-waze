@@ -1,9 +1,11 @@
+import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'controller.dart';
 import 'repo.dart';
+import 'rota.dart';
 import 'screens/auth.dart';
 import 'screens/home.dart';
 
@@ -19,6 +21,11 @@ Future<void> main() async {
   if (configurado) {
     await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   }
+  // Recebe endereços abertos por outros apps (link inicial e seguintes)
+  AppLinks().uriLinkStream.listen((uri) {
+    final destino = lerDestino(uri.toString());
+    if (destino != null) pedidoDestino.value = destino;
+  });
   runApp(const BikeWaze());
 }
 
