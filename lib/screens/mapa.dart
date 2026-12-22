@@ -6,15 +6,18 @@ import 'package:latlong2/latlong.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../ajustes.dart';
+import '../areas.dart';
 import '../bairros.dart';
 import '../controller.dart';
 import '../models.dart';
 import '../repo.dart';
 import '../rota.dart';
+import 'admin.dart';
 import 'balao.dart';
 import 'busca.dart';
 import 'chat.dart';
 import 'config.dart';
+import 'estatisticas.dart';
 import 'folhas.dart';
 import 'navegacao.dart';
 import 'painel.dart';
@@ -54,7 +57,11 @@ class _TelaMapaState extends State<TelaMapa> {
 
   LatLng? _destino;
   String _nomeDestino = '';
-  Rota? _rota;
+  List<Opcao> _opcoes = const [];
+  int _escolhida = 0;
+  Rota? get _rota => _opcoes.isEmpty ? null : _opcoes[_escolhida].rota;
+  DateTime _inicio = DateTime.now();
+  List<LatLng>? _desenho; // pontos da área que o administrador está marcando
   bool _calculando = false;
   String? _erroRota;
   DateTime _ultimoCalculo = DateTime(2000);
@@ -217,10 +224,12 @@ class _TelaMapaState extends State<TelaMapa> {
     _ultimoCalculo = DateTime.now();
     setState(() => _calculando = true);
     try {
-      final r = await calcularRota(de, para);
+      final opcoes = await calcularRotas(de, para, c.zonas);
       if (!mounted || meu != _pedido) return;
+      final r = opcoes.first.rota;
       setState(() {
-        _rota = r;
+        _opcoes = opcoes;
+        _escolhida = 0;
         _erroRota = null;
         _calculando = false;
       });
@@ -246,6 +255,7 @@ class _TelaMapaState extends State<TelaMapa> {
       _seguir = true;
       _girar = true;
       _percorrido = 0;
+      _inicio = DateTime.now();
     });
     _telaLigada(true);
     _mapa.move(p, 17.5);
@@ -255,7 +265,8 @@ class _TelaMapaState extends State<TelaMapa> {
   void _encerrar() {
     if (_navegando) {
       if (_percorrido > 100) {
-        c.registrarPedalada(_nomeDestino, _percorrido);
+        c.registrarPedalada(_nomeDestino, _percorrido,
+            DateTime.now().difference(_inicio).inSeconds);
       }
       _telaLigada(false);
       if (_pronto) _mapa.rotate(0);
@@ -264,7 +275,8 @@ class _TelaMapaState extends State<TelaMapa> {
     setState(() {
       _navegando = false;
       _girar = false;
-      _rota = null;
+      _opcoes = const [];
+      _escolhida = 0;
       _destino = null;
       _erroRota = null;
       _calculando = false;
@@ -298,6 +310,7 @@ class _TelaMapaState extends State<TelaMapa> {
               children: [
                 for (final (rotulo, chave, valor) in [
                   ('Ocorrências', 'ver_ocorrencias', ajustes.verOcorrencias),
+                  ('Áreas de risco', 'ver_areas', ajustes.verAreas),
                   (
                     'Entregadores',
                     'ver_entregadores',
@@ -355,11 +368,67 @@ class _TelaMapaState extends State<TelaMapa> {
     );
   }
 
+  void _verKm() => Navigator.push(context,
+      MaterialPageRoute<void>(builder: (_) => TelaEstatisticas(c)));
+
+  Future<void> _administrar() async {
+    final acao = await Navigator.push<String>(
+        context, MaterialPageRoute(builder: (_) => TelaAdmin(c)));
+    if (acao == 'desenhar' && mounted) {
+      _encerrar();
+      setState(() {
+        _desenho = [];
+        _seguir = false;
+        _aberto = null;
+      });
+    }
+  }
+
+  Future<void> _salvarArea() async {
+    final pontos = List.of(_desenho!);
+    final mensageiro = ScaffoldMessenger.of(context);
+    final dados = await pedirDadosDaArea(context);
+    if (dados == null) return;
+    if (await c.criarArea(dados.$1, dados.$2, pontos)) {
+      if (mounted) setState(() => _desenho = null);
+      avisar(mensageiro, 'Área salva. As rotas vão evitá-la.');
+    } else {
+      avisar(mensageiro, 'Não foi possível salvar. Verifique a internet.');
+    }
+  }
+
+  Widget _barraDesenho() => Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Toque nos cantos da região (${_desenho!.length} pontos)'),
+            const SizedBox(height: 8),
+            Row(children: [
+              TextButton(
+                  onPressed: () => setState(() => _desenho = null),
+                  child: const Text('Cancelar')),
+              IconButton(
+                  tooltip: 'Desfazer ponto',
+                  icon: const Icon(Icons.undo),
+                  onPressed: _desenho!.isEmpty
+                      ? null
+                      : () => setState(() => _desenho!.removeLast())),
+              Expanded(
+                child: FilledButton(
+                    onPressed: _desenho!.length < 3 ? null : _salvarArea,
+                    child: const Text('Salvar área')),
+              ),
+            ]),
+          ]),
+        ),
+      );
+
   Widget _redondo(String dica, IconData icone, VoidCallback aoTocar,
           {bool ativo = false}) =>
       Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: FloatingActionButton(
+        padding: const EdgeInsets.only(top: 8),
+        child: FloatingActionButton.small(
           heroTag: dica,
           tooltip: dica,
           shape: const CircleBorder(),
@@ -455,15 +524,17 @@ class _TelaMapaState extends State<TelaMapa> {
       );
 
   /// Nome do bairro com o balão de chat ao lado. Roxo: pode entrar.
-  Widget _rotuloBairro(BuildContext context, Bairro b) {
+  Widget _rotuloBairro(BuildContext context, Bairro b, bool comNome) {
     final p = c.posicao;
     final aqui = p != null && b.contem(p);
     return Center(
       child: GestureDetector(
         onTap: () => abrirChat(context, c, b),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(
-            child: Container(
+          // afastado, mostra só os balões (e o nome de onde você está)
+          if (comNome || aqui) ...[
+            Flexible(
+              child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -476,13 +547,15 @@ class _TelaMapaState extends State<TelaMapa> {
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: Colors.black)),
+              ),
             ),
-          ),
-          const SizedBox(width: 4),
+            const SizedBox(width: 4),
+          ],
           CircleAvatar(
-            radius: 18,
+            radius: comNome || aqui ? 16 : 12,
             backgroundColor: aqui ? const Color(0xFF6A1B9A) : Colors.grey,
-            child: const Icon(Icons.chat_bubble, size: 18, color: Colors.white),
+            child: Icon(Icons.chat_bubble,
+                size: comNome || aqui ? 16 : 12, color: Colors.white),
           ),
         ]),
       ),
@@ -500,7 +573,10 @@ class _TelaMapaState extends State<TelaMapa> {
         maxZoom: 19,
         interactionOptions: const InteractionOptions(
             flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-        onTap: (_, __) => setState(() => _aberto = null),
+        onTap: (_, ponto) => setState(() {
+          _aberto = null;
+          if (_desenho != null && _desenho!.length < 500) _desenho!.add(ponto);
+        }),
         onPositionChanged: (_, comGesto) {
           if (comGesto && _seguir) setState(() => _seguir = false);
         },
@@ -518,8 +594,34 @@ class _TelaMapaState extends State<TelaMapa> {
             tileBuilder:
                 escuro && cartoKey.isEmpty ? darkModeTileBuilder : null,
           ),
+        if (ajustes.verAreas && c.areas.isNotEmpty)
+          PolygonLayer(polygons: [
+            for (final a in c.areas)
+              Polygon(
+                points: a.pontos,
+                color: (a.tipo == TipoArea.risco ? Colors.red : Colors.orange)
+                    .withValues(alpha: 0.25),
+                borderColor:
+                    a.tipo == TipoArea.risco ? Colors.red : Colors.orange,
+                borderStrokeWidth: 2,
+              ),
+          ]),
+        if (_desenho != null && _desenho!.length >= 2)
+          PolylineLayer(polylines: [
+            Polyline(
+                points: [..._desenho!, _desenho!.first],
+                strokeWidth: 3,
+                color: const Color(0xFFAB47BC)),
+          ]),
         if (_rota != null)
           PolylineLayer(polylines: [
+            if (!_navegando)
+              for (var i = 0; i < _opcoes.length; i++)
+                if (i != _escolhida)
+                  Polyline(
+                      points: _opcoes[i].rota.pontos,
+                      strokeWidth: 6,
+                      color: Colors.blueGrey),
             Polyline(
                 points: _rota!.pontos,
                 strokeWidth: 8,
@@ -527,7 +629,7 @@ class _TelaMapaState extends State<TelaMapa> {
                 borderColor: Colors.white,
                 color: const Color(0xFF2979FF)),
           ]),
-        if (ajustes.verBairros && !_navegando)
+        if (ajustes.verBairros && !_navegando && _desenho == null)
           Builder(builder: (context) {
             // só desenha os ícones visíveis e com o mapa aproximado
             final camera = MapCamera.of(context);
@@ -539,7 +641,7 @@ class _TelaMapaState extends State<TelaMapa> {
                     point: b.centro,
                     width: 180,
                     height: 44,
-                    child: _rotuloBairro(context, b),
+                    child: _rotuloBairro(context, b, camera.zoom >= 14),
                   ),
             ]);
           }),
@@ -635,6 +737,9 @@ class _TelaMapaState extends State<TelaMapa> {
       aoIniciar: r == null || _calculando ? null : _iniciar,
       aoEncerrar: _encerrar,
       aoRecalcular: r != null && !_calculando ? _tracar : null,
+      opcoes: _opcoes,
+      escolhida: _escolhida,
+      aoEscolher: (i) => setState(() => _escolhida = i),
     );
   }
 
@@ -688,19 +793,16 @@ class _TelaMapaState extends State<TelaMapa> {
                                 children: [
                                   _redondo('Minha localização',
                                       Icons.my_location, _centralizar),
-                                  if (!_navegando) ...[
+                                  if (!_navegando)
                                     _redondo(
                                         'Camadas', Icons.layers, _camadas),
-                                    _redondo('Comunidade', Icons.groups,
-                                        _comunidade),
-                                  ],
                                   _redondo(
                                       'Orientação', Icons.explore, _orientacao,
                                       ativo: _girar),
-                                  const SizedBox(height: 16),
+                                  const SizedBox(height: 12),
                                   SizedBox(
-                                    width: 76,
-                                    height: 76,
+                                    width: 64,
+                                    height: 64,
                                     child: FloatingActionButton(
                                       heroTag: 'comunicar',
                                       tooltip: 'Comunicar ocorrência',
@@ -710,7 +812,7 @@ class _TelaMapaState extends State<TelaMapa> {
                                       onPressed: () =>
                                           abrirComunicar(context, c),
                                       child: const Icon(Icons.add_alert,
-                                          size: 38),
+                                          size: 32),
                                     ),
                                   ),
                                 ],
@@ -732,7 +834,15 @@ class _TelaMapaState extends State<TelaMapa> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      barra ?? Painel(c),
+                      if (_desenho != null)
+                        _barraDesenho()
+                      else
+                        barra ??
+                            Painel(c,
+                                aoVerKm: _verKm,
+                                aoVerComunidade: _comunidade,
+                                aoAdministrar:
+                                    c.admin ? _administrar : null),
                     ],
                   ),
                 ),

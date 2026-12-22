@@ -90,3 +90,9 @@ Toque no ícone para votar 👍 ou 👎. Três votos de falso, em maioria, remov
 - Rota de bicicleta desenhada no mapa, refeita ao sair do caminho. **Sem** voz nem instruções curva a curva.
 - Para aparecer na lista do iFood, o iFood precisa usar o seletor do Android. **Ainda não verificado no aparelho.**
 - O endereço é enviado ao Nominatim e à FOSSGIS (serviços do OpenStreetMap), que só permitem uso leve (até 1 pedido por segundo): troque de provedor antes de ter muitos usuários.
+
+## 0.6: administrador, quilômetros e rotas
+
+- Administradores ficam na tabela `admins` (só pelo banco). Podem marcar áreas de risco ou roubo, importar do Google My Maps e apagar avisos e mensagens.
+- Rotas pelo Valhalla da FOSSGIS (reserva: OSRM), com até 3 opções. Desviam de áreas marcadas e de avisos de risco, assalto e ladeira quando há caminho; o servidor limita a 10 km a soma dos contornos evitados.
+- Quilômetros contam com o app aberto e ficam no celular.

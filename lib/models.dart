@@ -154,18 +154,24 @@ String textoData(DateTime d) {
 }
 
 class Pedalada {
-  const Pedalada(this.destino, this.metros, this.data);
+  const Pedalada(this.destino, this.metros, this.data, [this.segundos = 0]);
+  final int segundos;
   final String destino;
   final double metros;
   final DateTime data;
 
-  Map<String, dynamic> paraMapa() =>
-      {'destino': destino, 'metros': metros, 'data': data.toIso8601String()};
+  Map<String, dynamic> paraMapa() => {
+        'destino': destino,
+        'metros': metros,
+        'data': data.toIso8601String(),
+        'segundos': segundos,
+      };
 
   factory Pedalada.deMapa(Map<String, dynamic> m) => Pedalada(
       m['destino'] as String,
       (m['metros'] as num).toDouble(),
-      DateTime.parse(m['data'] as String));
+      DateTime.parse(m['data'] as String),
+      (m['segundos'] as num?)?.toInt() ?? 0);
 }
 
 String textoMetros(double m) => m < 1000
@@ -174,7 +180,9 @@ String textoMetros(double m) => m < 1000
 
 class Mensagem {
   const Mensagem(
-      this.id, this.usuarioId, this.autor, this.texto, this.criadoEm);
+      this.id, this.usuarioId, this.autor, this.texto, this.criadoEm,
+      [this.oculta = false]);
+  final bool oculta;
   final String id;
   final String usuarioId;
   final String autor;

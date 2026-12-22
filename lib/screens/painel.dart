@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../controller.dart';
+import '../estatisticas.dart';
 import '../models.dart';
 import '../rota.dart';
 import 'avisos.dart';
+import 'estatisticas.dart';
 
 const _raio = 2000; // metros considerados "próximo"
 
@@ -18,56 +20,72 @@ List<Aviso> ocorrenciasProximas(AppController c) =>
 List<Ciclista> entregadoresProximos(AppController c) =>
     c.ciclistas.where((o) => _perto(c, o.ponto)).toList();
 
-/// Barra inferior flutuante com o resumo da região.
+/// Barra inferior: quilômetros do dia e os atalhos principais.
 class Painel extends StatelessWidget {
-  const Painel(this.c, {super.key});
+  const Painel(this.c,
+      {super.key,
+      required this.aoVerKm,
+      required this.aoVerComunidade,
+      this.aoAdministrar});
   final AppController c;
+  final VoidCallback aoVerKm;
+  final VoidCallback aoVerComunidade;
+  final VoidCallback? aoAdministrar;
 
-  Widget _dado(IconData icone, Color cor, String valor, String rotulo) =>
+  Widget _atalho(IconData icone, Color cor, String valor, String rotulo,
+          VoidCallback aoTocar) =>
       Expanded(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icone, color: cor, size: 18),
-              const SizedBox(width: 4),
-              Text(valor,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.bold)),
-            ]),
-            Text(rotulo,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12)),
-          ],
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) => Card(
-        margin: EdgeInsets.zero,
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => abrirPainel(context, c),
+          borderRadius: BorderRadius.circular(16),
+          onTap: aoTocar,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 10, 4, 10),
-            child: Row(children: [
-              _dado(Icons.directions_bike, const Color(0xFF42A5F5),
-                  '${entregadoresProximos(c).length}', 'entregadores'),
-              _dado(Icons.warning_amber_rounded, const Color(0xFFFFB300),
-                  '${ocorrenciasProximas(c).length}', 'ocorrências'),
-              _dado(
-                  c.online ? Icons.cloud_done : Icons.cloud_off,
-                  c.online ? const Color(0xFF66BB6A) : const Color(0xFFEF5350),
-                  c.demo ? 'Demo' : (c.online ? 'On' : 'Off'),
-                  'conexão'),
-              const Icon(Icons.expand_less, semanticLabel: 'Expandir painel'),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icone, color: cor, size: 22),
+              FittedBox(
+                child: Text(valor,
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.bold)),
+              ),
+              Text(rotulo,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11)),
             ]),
           ),
         ),
       );
+
+  @override
+  Widget build(BuildContext context) {
+    final hoje = c.dias[chaveDia(DateTime.now())] ?? 0;
+    return Card(
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(children: [
+          _atalho(Icons.pedal_bike, const Color(0xFF66BB6A), textoKm(hoje),
+              'hoje', aoVerKm),
+          _atalho(
+              Icons.warning_amber_rounded,
+              const Color(0xFFFFB300),
+              '${ocorrenciasProximas(c).length}',
+              'ocorrências',
+              () => abrirPainel(context, c)),
+          _atalho(
+              Icons.groups,
+              const Color(0xFF42A5F5),
+              '${entregadoresProximos(c).length}',
+              'comunidade',
+              aoVerComunidade),
+          if (aoAdministrar != null)
+            _atalho(Icons.shield, const Color(0xFFAB47BC), 'ADM', 'painel',
+                aoAdministrar!),
+        ]),
+      ),
+    );
+  }
 }
 
 void abrirPainel(BuildContext context, AppController c) {
