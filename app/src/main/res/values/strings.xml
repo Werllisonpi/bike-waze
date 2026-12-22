@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_description">Lê o texto do card de oferta do iFood Entregador para calcular o lucro estimado. Não toca, não aceita nem recusa pedidos. O processamento é feito no aparelho.</string>
+</resources>

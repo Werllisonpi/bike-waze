@@ -1,0 +1,100 @@
+package br.com.rotalucro.service
+
+import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import br.com.rotalucro.core.OfferDeduper
+import br.com.rotalucro.core.OfferParser
+import br.com.rotalucro.core.ProfitEngine
+import br.com.rotalucro.data.Db
+import br.com.rotalucro.data.OfferEntity
+import br.com.rotalucro.data.Settings
+import br.com.rotalucro.overlay.OverlayService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/** Somente leitura: nunca chama performAction nem dispatchGesture. */
+class OfferAccessibilityService : AccessibilityService() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val deduper = OfferDeduper()
+    private lateinit var settings: Settings
+    private var overlay: OverlayService? = null
+    private var bound = false
+    private var scheduled = false
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            overlay = (binder as OverlayService.LocalBinder).service
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { overlay = null }
+    }
+
+    override fun onServiceConnected() {
+        settings = Settings(this)
+        bound = bindService(Intent(this, OverlayService::class.java), connection, Context.BIND_AUTO_CREATE)
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Sem consentimento ou pausado: não lê nada.
+        if (!::settings.isInitialized || !settings.consented || settings.paused) {
+            overlay?.hide()
+            return
+        }
+        // Agrupa rajadas de eventos em uma leitura a cada 100 ms (sem polling).
+        if (!scheduled) {
+            scheduled = true
+            handler.postDelayed(::readScreen, 100)
+        }
+    }
+
+    private fun readScreen() {
+        scheduled = false
+        if (settings.paused) return
+        val target = settings.targetPackage
+        // O card pode estar em uma janela do iFood que não é a ativa.
+        val roots = (windows.mapNotNull { it.root } + listOfNotNull(rootInActiveWindow))
+            .filter { it.packageName?.toString() == target }
+            .distinctBy { it.windowId }
+        val text = StringBuilder().also { sb -> roots.forEach { collect(it, sb, 0) } }.toString()
+
+        val parser = OfferParser(settings.parserRules())
+        val offer = if (parser.looksLikeOffer(text)) parser.parse(text) else null
+        if (offer == null) {
+            deduper.onAbsent(SystemClock.elapsedRealtime())
+            return
+        }
+        if (!deduper.isNew(offer, SystemClock.elapsedRealtime())) return
+
+        val evaluation = ProfitEngine.evaluate(offer, settings.profile())
+        overlay?.show(offer, evaluation, settings.voice)
+        scope.launch { Db.get(applicationContext).offers().insert(OfferEntity.of(offer, evaluation)) }
+    }
+
+    private fun collect(node: AccessibilityNodeInfo, out: StringBuilder, depth: Int) {
+        if (depth > 40 || out.length > 8_000 || !node.isVisibleToUser) return
+        val label = node.text?.takeIf { it.isNotBlank() } ?: node.contentDescription
+        if (!label.isNullOrBlank()) out.appendLine(label)
+        for (i in 0 until node.childCount) node.getChild(i)?.let { collect(it, out, depth + 1) }
+    }
+
+    override fun onInterrupt() { overlay?.hide() }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        if (bound) unbindService(connection)
+        scope.cancel()
+        super.onDestroy()
+    }
+}
