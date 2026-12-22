@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -66,8 +67,26 @@ List<Bairro> lerBairros(Map<String, dynamic> resposta) {
   return bairros;
 }
 
-/// Bairros num raio de 6 km, guardados no celular por até 30 dias.
+List<Bairro>? _doRio;
+List<double> _areaDoRio = const [];
+
+/// Na região do Rio os bairros já vêm dentro do app. Fora dela, são baixados
+/// (raio de 6 km) e guardados no celular por até 30 dias.
 Future<List<Bairro>> carregarBairros(LatLng perto) async {
+  if (_doRio == null) {
+    final dados = jsonDecode(
+            await rootBundle.loadString('assets/bairros_rio.json'))
+        as Map<String, dynamic>;
+    _areaDoRio = [for (final v in dados['area'] as List) (v as num).toDouble()];
+    _doRio = lerBairros(dados);
+  }
+  final [sul, oeste, norte, leste] = _areaDoRio;
+  if (perto.latitude > sul &&
+      perto.latitude < norte &&
+      perto.longitude > oeste &&
+      perto.longitude < leste) {
+    return _doRio!;
+  }
   final p = await SharedPreferences.getInstance();
   Map<String, dynamic>? salvo;
   try {
@@ -85,7 +104,7 @@ Future<List<Bairro>> carregarBairros(LatLng perto) async {
       return lerBairros(salvo['resposta'] as Map<String, dynamic>);
     }
   }
-  final consulta = '[out:json][timeout:25];'
+  final consulta = '[out:json][timeout:60];'
       'relation["boundary"="administrative"]["admin_level"="10"]["name"]'
       '(around:6000,${perto.latitude},${perto.longitude});'
       'out geom;';
@@ -94,7 +113,7 @@ Future<List<Bairro>> carregarBairros(LatLng perto) async {
     headers: const {
       'User-Agent': 'BikeWaze/0.5 (br.com.bikewaze.bike_waze)'
     },
-  ).timeout(const Duration(seconds: 30));
+  ).timeout(const Duration(seconds: 90));
   if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
   final resposta =
       jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;

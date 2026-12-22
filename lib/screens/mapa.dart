@@ -32,6 +32,9 @@ String urlDoMapa(bool escuro) => cartoKey.isEmpty
 /// Testes de tela desligam o download do mapa.
 bool mapaSemBlocos = false;
 
+/// Testes de tela informam os bairros sem acessar a internet.
+List<Bairro>? bairrosDeTeste;
+
 class TelaMapa extends StatefulWidget {
   const TelaMapa(this.c, {super.key, required this.aoSair});
   final AppController c;
@@ -62,7 +65,7 @@ class _TelaMapaState extends State<TelaMapa> {
   final _alertados = <String>{};
   String? _aberto; // alerta com o balão de votos aberto
 
-  List<Bairro> _bairros = [];
+  List<Bairro> _bairros = bairrosDeTeste ?? [];
   LatLng? _bairrosDe;
   DateTime _bairrosTentativa = DateTime(2000);
   bool _buscandoBairros = false;

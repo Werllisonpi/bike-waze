@@ -110,6 +110,16 @@ void main() {
     expect(y.ativo, isTrue);
   });
 
+  test('os bairros do Rio vêm dentro do app', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final lista = await carregarBairros(const LatLng(-22.8236, -43.3435));
+    for (final nome in ['Acari', 'Rocha Miranda']) {
+      final b = lista.singleWhere((b) => b.nome == nome);
+      // o nome fica dentro do próprio bairro e de nenhum outro
+      expect(lista.where((o) => o.contem(b.centro)).map((o) => o.nome), [nome]);
+    }
+  });
+
   test('lê o limite do bairro e sabe quem está dentro', () {
     Map<String, num> g(num lat, num lon) => {'lat': lat, 'lon': lon};
     final bairros = lerBairros({
