@@ -78,7 +78,7 @@ Tela única com mapa, cabeçalho, botões laterais, painel inferior, navegação
 
 ## Chat de bairro (0.5)
 
-Nome de cada bairro com um balão de chat ao lado (limites do OpenStreetMap, via Overpass, guardados por 30 dias). Só entra quem está dentro do bairro, e o chat fecha ao sair; a conferência é feita no celular, não no servidor. Chat público, mensagens dos últimos 7 dias, 1 a cada 2 segundos; 3 denúncias escondem uma mensagem. Ainda não há moderador.
+Nome de cada bairro com um balão de chat ao lado (limites do OpenStreetMap; os da região do Rio vêm no app, gerados por `tool/gerar_bairros.py`). Só entra quem está dentro do bairro, e o chat fecha ao sair; a conferência é feita no celular, não no servidor. Chat público, mensagens dos últimos 7 dias, 1 a cada 2 segundos; 3 denúncias escondem uma mensagem. Ainda não há moderador.
 
 ## Votos (0.4)
 
