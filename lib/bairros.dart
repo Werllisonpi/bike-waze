@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+const _distancia = Distance();
+
 class Bairro {
   const Bairro(this.id, this.nome, this.centro, this.limites);
 
