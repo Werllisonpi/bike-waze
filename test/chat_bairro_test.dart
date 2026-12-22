@@ -63,14 +63,20 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
     expect(find.textContaining('Você saiu de Acari'), findsOneWidget);
+
+    await t.pumpWidget(const SizedBox());
+    c.dispose();
   });
 
   testWidgets('fora do bairro o chat não abre', (t) async {
-    await abrir(t);
+    final c = await abrir(t);
     await t.tap(find.text('Rocha Miranda'));
     await t.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
     expect(find.textContaining('Você precisa estar em Rocha Miranda'),
         findsOneWidget);
+
+    await t.pumpWidget(const SizedBox());
+    c.dispose();
   });
 }
