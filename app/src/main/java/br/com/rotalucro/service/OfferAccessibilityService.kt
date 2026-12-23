@@ -53,7 +53,7 @@ class OfferAccessibilityService : AccessibilityService() {
             "paused", "consented_v5" -> { if (!active()) overlay?.hide(); updateMarker() }
             "test" -> if (active()) {
                 overlay?.showIcons()
-                overlay?.setCounts(mapOf(Alert.HILL to 3, Alert.RISK to 1))
+                overlay?.setCounts(mapOf(Alert.HILL to 6, Alert.RISK to 2))
                 handler.postDelayed({ if (!tracker.pending) overlay?.hide() }, 6_000)
             }
         }

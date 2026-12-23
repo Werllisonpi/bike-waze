@@ -83,7 +83,8 @@ fun ConfigScreen(settings: Settings, resume: Int) = Page {
     OutlinedTextField(city, { city = it; settings.put("city", it) }, label = { Text("Sua cidade") },
         modifier = Modifier.fillMaxWidth())
     Button(onClick = { settings.requestTest() }) { Text("Testar os ícones na tela") }
-    Text("O número é de votos de outros entregadores. 0 quer dizer sem informação, não que o lugar é seguro.")
+    Text("Cor dos desenhos: verde = 0 curtidas, amarelo = 1 ou 2, laranja = 3 ou 4, vermelho = 5 ou mais. " +
+        "Verde quer dizer que ninguém avisou, não garante que o lugar é seguro. Cinza = sem informação.")
     TextButton(onClick = {
         if (confirm) { settings.endRide(); scope.launch { Db.get(context).offers().clear() } }
         confirm = !confirm

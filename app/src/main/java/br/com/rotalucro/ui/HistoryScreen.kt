@@ -1,12 +1,21 @@
 package br.com.rotalucro.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -86,7 +95,7 @@ private fun Vote(settings: Settings, row: OfferEntity) {
     val place = Areas.place(row.dropoff)
     var typed by remember(row.id) { mutableStateOf(place.neighborhood) }
     var mine by remember(row.id) { mutableStateOf(Alert.values().filter { it.id in settings.marks(row.id) }.toSet()) }
-    var counts by remember(row.id) { mutableStateOf(emptyMap<Alert, Int>()) }
+    var counts by remember(row.id) { mutableStateOf<Map<Alert, Int>?>(null) }
     var message by remember(row.id) { mutableStateOf("") }
 
     if (settings.city.isBlank()) {
@@ -107,14 +116,16 @@ private fun Vote(settings: Settings, row: OfferEntity) {
             .onSuccess { counts = it }
     }
 
-    Text("Como é o local da entrega? Toque para curtir.")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Alert.values().forEach { alert ->
-            Column {
-                FilterChip(
-                    selected = alert in mine,
-                    enabled = keys.isNotEmpty(),
-                    onClick = {
+    Text("Como é o local da entrega? Toque no desenho para curtir (contorno branco = seu voto).")
+    Surface(color = Color(0xFF2C2C2C), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Alert.values().forEach { alert ->
+                val likes = counts?.let { it[alert] ?: 0 }
+                Row(
+                    Modifier
+                        .border(2.dp, if (alert in mine) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
+                        .selectable(selected = alert in mine, enabled = keys.isNotEmpty(),
+                            onClick = {
                         val before = mine
                         val next = if (alert in mine) mine - alert else mine + alert
                         mine = next
@@ -130,10 +141,17 @@ private fun Vote(settings: Settings, row: OfferEntity) {
                                 settings.setMarks(row.id, next.map { a -> a.id }.toSet())
                             }.onFailure { mine = before; message = "Sem conexão: tente de novo." }
                         }
-                    },
-                    label = { Text("${alert.icon} ${counts[alert] ?: 0}") },
-                )
-                Text(alert.title.replace("Área de ", "").replace(" íngreme", ""), style = MaterialTheme.typography.labelSmall)
+                    })
+                        .padding(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painterResource(alert.drawable), contentDescription = alert.title,
+                        modifier = Modifier.size(width = 56.dp, height = 42.dp),
+                        colorFilter = ColorFilter.tint(Color(Areas.color(likes))),
+                    )
+                    Text(" ${likes ?: "–"}", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }

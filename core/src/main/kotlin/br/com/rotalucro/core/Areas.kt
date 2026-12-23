@@ -58,6 +58,18 @@ object Areas {
     fun summary(counts: Map<Alert, Int>) =
         if (counts.values.sum() == 0) "sem alertas informados" else badges(counts)
 
+    /**
+     * Cor do ícone (ARGB) conforme as curtidas: verde (ninguém avisou), amarelo, laranja, vermelho.
+     * null = sem informação (destino não lido ou sem conexão): cinza, nunca verde.
+     */
+    fun color(likes: Int?): Int = when {
+        likes == null -> 0xFF8A8A8A
+        likes <= 0 -> 0xFF2EB85C
+        likes <= 2 -> 0xFFF9B700
+        likes <= 4 -> 0xFFF57C00
+        else -> 0xFFE53935
+    }.toInt()
+
     /** "⛰️ 3  🏘️ 0  ⚠️ 1" */
     fun badges(counts: Map<Alert, Int>) = Alert.values().joinToString("  ") { "${it.icon} ${counts[it] ?: 0}" }
 }

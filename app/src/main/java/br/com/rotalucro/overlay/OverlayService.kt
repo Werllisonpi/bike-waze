@@ -11,19 +11,22 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import br.com.rotalucro.core.Alert
+import br.com.rotalucro.core.Areas
+import br.com.rotalucro.ui.drawable
 import br.com.rotalucro.ui.MarkActivity
 
-/** Três ícones com o número de curtidas. Ficam até a oferta ser decidida. */
+/** Três desenhos com o número de curtidas. Ficam até a oferta ser decidida. */
 class OverlayService : Service() {
     inner class LocalBinder : Binder() { val service get() = this@OverlayService }
 
     private val binder = LocalBinder()
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
     private var view: View? = null
-    private var numbers = emptyMap<Alert, TextView>()
+    private var cells = emptyMap<Alert, Pair<ImageView, TextView>>()
     private var marker: View? = null
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -46,37 +49,56 @@ class OverlayService : Service() {
         PixelFormat.TRANSLUCENT,
     ).apply { gravity = gravityFlags; x = offsetX; y = offsetY }
 
+    /** Barra escura com os três desenhos e o contador pequeno ao lado de cada um. */
     fun showIcons() {
         hide()
         if (!Settings.canDrawOverlays(this)) return
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        numbers = Alert.values().associateWith { alert ->
-            val number = label("…", 18f)
-            val column = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+        cells = Alert.values().associateWith { alert ->
+            val icon = ImageView(this).apply {
+                setImageResource(alert.drawable)
+                scaleType = ImageView.ScaleType.FIT_CENTER
                 contentDescription = alert.title
-                val circle = label(alert.icon, 28f).apply {
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(38, 40, 48)) }
-                }
-                addView(circle, LinearLayout.LayoutParams(dp(60), dp(60)))
-                number.setShadowLayer(6f, 0f, 0f, Color.BLACK)
-                addView(number, LinearLayout.LayoutParams(dp(60), LinearLayout.LayoutParams.WRAP_CONTENT))
             }
-            row.addView(column, LinearLayout.LayoutParams(dp(72), LinearLayout.LayoutParams.WRAP_CONTENT))
-            number
+            val number = label("…", 15f)
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                addView(icon, LinearLayout.LayoutParams(dp(62), dp(46)))
+                addView(number, LinearLayout.LayoutParams(dp(26), LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            icon to number
         }
-        runCatching { windowManager.addView(row, params(Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, dp(36))); view = row }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+            background = GradientDrawable().apply { setColor(Color.rgb(44, 44, 44)); cornerRadius = dp(16).toFloat() }
+            addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(label("curtidas no destino · verde = ninguém avisou", 10f))
+        }
+        paint(null, loading = true)
+        val window = params(Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, dp(36)).apply {
+            width = minOf(resources.displayMetrics.widthPixels - dp(24), dp(380))
+        }
+        runCatching { windowManager.addView(bar, window); view = bar }
     }
 
     /** null = destino não identificado ou sem conexão. */
-    fun setCounts(counts: Map<Alert, Int>?) {
-        numbers.forEach { (alert, view) -> view.text = if (counts == null) "–" else "${counts[alert] ?: 0}" }
+    fun setCounts(counts: Map<Alert, Int>?) = paint(counts, loading = false)
+
+    private fun paint(counts: Map<Alert, Int>?, loading: Boolean) {
+        cells.forEach { (alert, cell) ->
+            val likes = counts?.let { it[alert] ?: 0 }
+            cell.first.setColorFilter(Areas.color(likes))
+            cell.second.text = likes?.toString() ?: if (loading) "…" else "–"
+        }
     }
 
     fun hide() {
         view?.let { runCatching { windowManager.removeView(it) } }
         view = null
-        numbers = emptyMap()
+        cells = emptyMap()
     }
 
     /** Botão 📍 enquanto houver corrida aceita em andamento. */

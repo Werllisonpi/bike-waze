@@ -39,6 +39,14 @@ class AreasTest {
         assertEquals("sem alertas informados", Areas.summary(emptyMap()))
     }
 
+    @Test fun corPorCurtidas() {
+        assertEquals(0xFF2EB85C.toInt(), Areas.color(0))
+        assertEquals(0xFFF9B700.toInt(), Areas.color(2))
+        assertEquals(0xFFF57C00.toInt(), Areas.color(3))
+        assertEquals(0xFFE53935.toInt(), Areas.color(5))
+        assertEquals(0xFF8A8A8A.toInt(), Areas.color(null))
+    }
+
     @Test fun icones() {
         assertEquals("⛰️ 2  🏘️ 0  ⚠️ 0", Areas.badges(mapOf(Alert.HILL to 2)))
     }
