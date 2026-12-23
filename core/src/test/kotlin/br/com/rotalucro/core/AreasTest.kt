@@ -13,6 +13,22 @@ class AreasTest {
         assertEquals("", Areas.neighborhood(null))
     }
 
+    @Test fun descartaNumeroEComplemento() {
+        assertEquals("Rua X - Tijuca", Areas.place("Rua X, 12 - apto 301 - Tijuca, Rio").compact())
+        assertEquals("Rua das Flores", Areas.place("Rua das Flores 120").compact())
+        assertEquals("Rua 7 de Setembro - Centro", Areas.place("Rua 7 de Setembro, nº 40, Centro").compact())
+        assertEquals("Tijuca", Areas.place("Lanchonete - Tijuca").compact())
+        assertNull(Areas.place("123, casa 2").compact())
+        val p = Areas.place("Rua X, 12 - Tijuca")
+        assertEquals(p, Areas.place(p.compact()))
+    }
+
+    @Test fun chavesDoPercurso() {
+        assertEquals("rio|lapa>tijuca", Areas.routeKey("Rio", "Lapa", "Tijuca"))
+        assertEquals("rio|tijuca|rua x", Areas.streetKey("Rio", Place("Rua X", "Tijuca")))
+        assertNull(Areas.routeKey("Rio", "", "Tijuca"))
+    }
+
     @Test fun chaveIgnoraAcentoEMaiuscula() {
         assertEquals("sao paulo|se", Areas.key(" São  Paulo", "Sé "))
         assertNull(Areas.key("", "Centro"))

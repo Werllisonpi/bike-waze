@@ -100,9 +100,12 @@ class OfferAccessibilityService : AccessibilityService() {
 
     /** Consulta em segundo plano para não atrasar o semáforo. */
     private fun showAlerts(offer: Offer) {
-        val keys = listOf("Coleta" to offer.pickup, "Entrega" to offer.dropoff).mapNotNull { (label, address) ->
-            Areas.key(settings.city, Areas.neighborhood(address))?.let { label to it }
-        }
+        val from = Areas.place(offer.pickup)
+        val to = Areas.place(offer.dropoff)
+        val keys = listOfNotNull(
+            Areas.routeKey(settings.city, from.neighborhood, to.neighborhood)?.let { "Percurso" to it },
+            Areas.streetKey(settings.city, to)?.let { "Rua de destino" to it },
+        )
         if (keys.isEmpty()) return
         scope.launch {
             val counts = runCatching { Votes.counts(keys.map { it.second }) }.getOrNull() ?: return@launch

@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import br.com.rotalucro.core.Alert
 import br.com.rotalucro.core.Areas
+import br.com.rotalucro.core.Place
 import br.com.rotalucro.data.OfferEntity
 import br.com.rotalucro.data.Settings
 import br.com.rotalucro.data.Votes
@@ -21,11 +22,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Votação pós-corrida: três ícones com o total de votos do bairro da entrega. */
+/** Votação pós-corrida: três ícones com o total de votos do percurso. */
 @Composable
 fun RideVote(settings: Settings, row: OfferEntity) {
     val scope = rememberCoroutineScope()
-    var area by rememberSaveable(row.id) { mutableStateOf(Areas.neighborhood(row.dropoff)) }
+    val dropoff = Areas.place(row.dropoff)
+    var from by rememberSaveable(row.id) { mutableStateOf(Areas.neighborhood(row.pickup)) }
+    var to by rememberSaveable(row.id) { mutableStateOf(dropoff.neighborhood) }
     var chosen by remember(row.id) { mutableStateOf(emptySet<Alert>()) }
     var counts by remember(row.id) { mutableStateOf(emptyMap<Alert, Int>()) }
     var message by remember(row.id) { mutableStateOf("") }
@@ -34,8 +37,11 @@ fun RideVote(settings: Settings, row: OfferEntity) {
         Text("Preencha sua cidade na aba Custos para votar.")
         return
     }
-    OutlinedTextField(area, { area = it; counts = emptyMap(); message = "" },
-        label = { Text("Bairro da entrega (sem rua e número)") })
+    OutlinedTextField(from, { from = it; counts = emptyMap(); message = "" },
+        label = { Text("Bairro da coleta") })
+    OutlinedTextField(to, { to = it; counts = emptyMap(); message = "" },
+        label = { Text("Bairro da entrega") })
+    if (dropoff.street.isNotEmpty()) Text("Rua de destino (sem número): ${dropoff.street}")
     Column {
         Alert.values().forEach { alert ->
             FilterChip(
@@ -45,13 +51,17 @@ fun RideVote(settings: Settings, row: OfferEntity) {
             )
         }
     }
-    val key = Areas.key(settings.city, area)
-    Button(enabled = key != null && area.none { it == ',' }, onClick = {
+    val route = Areas.routeKey(settings.city, from, to)
+    val street = Areas.streetKey(settings.city, Place(dropoff.street, to))
+    val keys = listOfNotNull(route, street)
+    // Campo de bairro não aceita endereço.
+    val onlyNames = (from + to).none { it == ',' || it.isDigit() }
+    Button(enabled = keys.isNotEmpty() && onlyNames, onClick = {
         scope.launch {
             message = runCatching {
                 withContext(Dispatchers.IO) {
-                    Votes.vote(settings.deviceId, key!!, chosen)
-                    Votes.counts(listOf(key))[key].orEmpty()
+                    keys.forEach { Votes.vote(settings.deviceId, it, chosen) }
+                    Votes.counts(keys)[keys.first()].orEmpty()
                 }
             }.fold({ counts = it; "Voto enviado. Obrigado!" }, { "Sem conexão: tente de novo." })
         }

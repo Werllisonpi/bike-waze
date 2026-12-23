@@ -8,17 +8,27 @@ enum class Alert(val id: String, val icon: String, val title: String) {
     DANGER("perigo", "⚠️", "Assalto ou perigo"),
 }
 
-/** Só o BAIRRO é compartilhado, nunca o endereço completo. */
-object Areas {
-    private val street = Regex("""^(rua|r\.|av\.?|avenida|travessa|tv\.?|estrada|alameda|rodovia|praça)(\s.*)?$""", RegexOption.IGNORE_CASE)
+/** Endereço reduzido: rua SEM número e bairro. O resto é descartado. */
+data class Place(val street: String, val neighborhood: String) {
+    fun compact(): String? = listOf(street, neighborhood).filter { it.isNotEmpty() }
+        .joinToString(" - ").ifEmpty { null }
+}
 
-    /** Sugestão a partir do endereço; o entregador confere antes de enviar. */
-    fun neighborhood(address: String?): String {
-        val text = address?.trim().orEmpty()
-        val part = if (" - " in text) text.split(" - ")[1] else text
-        val name = part.substringBefore(',').trim()
-        return if (name.any { it.isDigit() } || street.matches(name)) "" else name
+object Areas {
+    private val street = Regex("""^(rua|r\.|av\.?|avenida|travessa|tv\.?|estrada|alameda|rodovia|praça|ladeira|beco)(\s.*)?$""", RegexOption.IGNORE_CASE)
+    private val complement = Regex("""^(apto?\.?|apartamento|bloco|bl\.?|casa|sala|loja|fundos|andar|portão|sobrado)\b.*""", RegexOption.IGNORE_CASE)
+    private val houseNumber = Regex("""(?<=\S\s\S{1,40})\s+(n[º°o.]?\s*)?\d+\s*[a-zA-Z]?$""")
+
+    fun place(address: String?): Place {
+        val parts = address.orEmpty().split(" - ", ",").map { it.trim() }.filter { it.isNotEmpty() }
+        val first = parts.firstOrNull() ?: return Place("", "")
+        val isStreet = street.matches(first)
+        val rest = if (isStreet || parts.size > 1) parts.drop(1) else parts
+        val hood = rest.firstOrNull { p -> p.none { it.isDigit() } && !street.matches(p) && !complement.matches(p) }
+        return Place(if (isStreet) first.replace(houseNumber, "") else "", hood.orEmpty())
     }
+
+    fun neighborhood(address: String?) = place(address).neighborhood
 
     private fun clean(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD)
         .replace(Regex("\\p{Mn}+"), "").lowercase().replace('|', ' ')
@@ -28,6 +38,20 @@ object Areas {
         val c = clean(city)
         val n = clean(neighborhood)
         return if (c.isEmpty() || n.isEmpty()) null else "$c|$n".take(100)
+    }
+
+    /** Percurso: bairro da coleta até o bairro da entrega. */
+    fun routeKey(city: String, from: String, to: String): String? {
+        val a = key(city, from) ?: return null
+        val b = clean(to).ifEmpty { return null }
+        return "$a>$b".take(100)
+    }
+
+    /** Rua de destino, sem número. */
+    fun streetKey(city: String, place: Place): String? {
+        val hood = key(city, place.neighborhood) ?: return null
+        val s = clean(place.street).ifEmpty { return null }
+        return "$hood|$s".take(100)
     }
 
     /** "⛰️ 3  🏘️ 0  ⚠️ 1" */

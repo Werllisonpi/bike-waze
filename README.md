@@ -49,7 +49,9 @@ OCR, print da oferta, detecção automática de aceite/recusa (marque à mão), 
 ## Alertas por bairro
 Depois de "Iniciar rota" e "Finalizar rota" (aba Histórico), o entregador vota em ladeira, área de risco
 ou assalto/perigo. Totais dos últimos 90 dias aparecem no semáforo e na votação.
-Vai ao servidor (Supabase do bike-waze, tabela `rl_votos`): cidade, bairro, alertas e um código do aparelho.
+O voto vale para o percurso (bairro da coleta > bairro da entrega) e para a rua de destino.
+O app não grava número nem complemento do endereço.
+Vai ao servidor (Supabase do bike-waze, tabela `rl_votos`): cidade, bairros, rua sem número, alertas e um código do aparelho.
 Limitação: sem login, um mal-intencionado pode inflar votos. Antes de divulgar, exigir conta.
 
 ## Riscos

@@ -11,6 +11,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import br.com.rotalucro.core.Areas
 import br.com.rotalucro.core.Evaluation
 import br.com.rotalucro.core.Light
 import br.com.rotalucro.core.Offer
@@ -37,7 +38,9 @@ data class OfferEntity(
     companion object {
         fun of(o: Offer, e: Evaluation) = OfferEntity(
             atMillis = System.currentTimeMillis(), value = o.value, km = o.distanceKm,
-            net = e.netProfit, light = e.light.name, pickup = o.pickup, dropoff = o.dropoff,
+            net = e.netProfit, light = e.light.name,
+            // Endereço completo nunca é gravado.
+            pickup = Areas.place(o.pickup).compact(), dropoff = Areas.place(o.dropoff).compact(),
         )
     }
 }
@@ -52,7 +55,7 @@ interface OfferDao {
     @Query("DELETE FROM offers") suspend fun clear()
 }
 
-@Database(entities = [OfferEntity::class], version = 2, exportSchema = false)
+@Database(entities = [OfferEntity::class], version = 3, exportSchema = false)
 abstract class Db : RoomDatabase() {
     abstract fun offers(): OfferDao
 
@@ -66,9 +69,27 @@ abstract class Db : RoomDatabase() {
                 db.execSQL("ALTER TABLE offers ADD COLUMN endedAt INTEGER")
             }
         }
+        /** Apaga números e complementos já gravados pelas versões anteriores. */
+        private val v3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.query("SELECT id, pickup, dropoff FROM offers").use { c ->
+                    while (c.moveToNext()) {
+                        db.execSQL(
+                            "UPDATE offers SET pickup = ?, dropoff = ? WHERE id = ?",
+                            arrayOf<Any?>(
+                                Areas.place(c.getString(1)).compact(),
+                                Areas.place(c.getString(2)).compact(),
+                                c.getLong(0),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
         fun get(c: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "rotalucro.db")
-                .addMigrations(v2).build().also { instance = it }
+                .addMigrations(v2, v3).build().also { instance = it }
         }
     }
 }

@@ -75,8 +75,8 @@ fun OnboardingScreen(settings: Settings) = Page {
     Text("Uso da API de Acessibilidade", style = MaterialTheme.typography.titleMedium)
     Text(
         "O RotaLucro usa a Acessibilidade para LER o texto exibido pelo app iFood Entregador: valor, " +
-            "distância, tempo e endereços da oferta. Esses dados calculam o lucro estimado e ficam salvos " +
-            "no histórico deste aparelho. Para mostrar e registrar alertas, o app envia ao servidor apenas cidade, bairro, os alertas que você votar e um código aleatório do aparelho; nunca endereços completos, nomes ou valores. O RotaLucro só lê o app do iFood. O app não toca na tela e não aceita " +
+            "distância, tempo e endereços da oferta. Esses dados calculam o lucro estimado e ficam salvos, sem número nem complemento do endereço, " +
+            "no histórico deste aparelho. Para mostrar e registrar alertas, o app envia ao servidor apenas cidade, bairros, a rua de destino sem número, os alertas que você votar e um código aleatório do aparelho; nunca endereços completos, nomes ou valores. O RotaLucro só lê o app do iFood. O app não toca na tela e não aceita " +
             "nem recusa pedidos.",
     )
     Text("Atenção: o iFood pode entender o uso de apps auxiliares como uso indevido e desativar contas. Use por sua conta e risco.")

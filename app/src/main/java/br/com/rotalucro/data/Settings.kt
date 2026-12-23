@@ -24,8 +24,8 @@ class Settings(context: Context) {
         set(v) = p.edit().putBoolean("voice", v).apply()
     /** Chave nova: quem concordou antes precisa ler o texto que inclui os votos. */
     var consented: Boolean
-        get() = p.getBoolean("consented_v2", false)
-        set(v) = p.edit().putBoolean("consented_v2", v).apply()
+        get() = p.getBoolean("consented_v3", false)
+        set(v) = p.edit().putBoolean("consented_v3", v).apply()
 
     val city get() = string("city", "")
 
