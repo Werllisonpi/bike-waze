@@ -40,6 +40,7 @@ class OfferAccessibilityService : AccessibilityService() {
 
     private val onSettingsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "package") restrictToTarget()
+        if (key == "ride" || key == "paused" || key == "consented_v4") updateMarker()
     }
 
     /** O próprio Android passa a entregar eventos somente do app do iFood. */
@@ -47,9 +48,14 @@ class OfferAccessibilityService : AccessibilityService() {
         serviceInfo = serviceInfo?.apply { packageNames = arrayOf(settings.targetPackage) } ?: return
     }
 
+    private fun updateMarker() {
+        overlay?.setMarker(settings.activeRide != 0L && settings.consented && !settings.paused)
+    }
+
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             overlay = (binder as OverlayService.LocalBinder).service
+            updateMarker()
         }
         override fun onServiceDisconnected(name: ComponentName?) { overlay = null }
     }
@@ -109,7 +115,7 @@ class OfferAccessibilityService : AccessibilityService() {
         if (keys.isEmpty()) return
         scope.launch {
             val counts = runCatching { Votes.counts(keys.map { it.second }) }.getOrNull() ?: return@launch
-            val text = keys.joinToString("\n") { (label, key) -> "$label: ${Areas.badges(counts[key].orEmpty())}" }
+            val text = keys.joinToString("\n") { (label, key) -> "$label: ${Areas.summary(counts[key].orEmpty())}" }
             handler.post { overlay?.addAlerts(offer, text) }
         }
     }

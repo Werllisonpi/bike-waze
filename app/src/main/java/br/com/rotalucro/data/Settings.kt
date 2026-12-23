@@ -24,10 +24,21 @@ class Settings(context: Context) {
         set(v) = p.edit().putBoolean("voice", v).apply()
     /** Chave nova: quem concordou antes precisa ler o texto que inclui os votos. */
     var consented: Boolean
-        get() = p.getBoolean("consented_v3", false)
-        set(v) = p.edit().putBoolean("consented_v3", v).apply()
+        get() = p.getBoolean("consented_v4", false)
+        set(v) = p.edit().putBoolean("consented_v4", v).apply()
 
     val city get() = string("city", "")
+
+    /** Rota em andamento (0 = nenhuma) e as chaves do percurso dela. */
+    val activeRide get() = p.getLong("ride", 0)
+    val activeKeys get() = p.getStringSet("rideKeys", emptySet()).orEmpty().toList()
+    fun startRide(id: Long, keys: List<String>) =
+        p.edit().putLong("ride", id).putStringSet("rideKeys", keys.toSet()).apply()
+    fun endRide() = p.edit().remove("ride").remove("rideKeys").apply()
+
+    /** Alertas marcados no caminho, para já vir selecionados na votação. */
+    fun marks(id: Long) = p.getStringSet("marks_$id", emptySet()).orEmpty()
+    fun addMark(id: Long, alert: String) = p.edit().putStringSet("marks_$id", marks(id) + alert).apply()
 
     /** Identificador aleatório deste aparelho, usado só para não contar voto repetido. */
     val deviceId: String

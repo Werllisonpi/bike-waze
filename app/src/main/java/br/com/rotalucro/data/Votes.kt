@@ -33,6 +33,25 @@ object Votes {
             .put("p_tipos", JSONArray(alerts.map { it.id })))
     }
 
+    data class Point(val alert: Alert, val lat: Double, val lon: Double, val total: Int)
+
+    fun mark(device: String, areas: List<String>, alert: Alert, lat: Double, lon: Double) {
+        // Arredonda antes de enviar (~110 m).
+        fun round(v: Double) = Math.round(v * 1000) / 1000.0
+        call("rl_marcar", JSONObject().put("p_aparelho", device).put("p_areas", JSONArray(areas))
+            .put("p_tipo", alert.id).put("p_lat", round(lat)).put("p_lon", round(lon)))
+    }
+
+    fun points(areas: List<String>): List<Point> {
+        if (areas.isEmpty()) return emptyList()
+        val rows = JSONArray(call("rl_pontos_de", JSONObject().put("p_areas", JSONArray(areas))))
+        return (0 until rows.length()).mapNotNull { i ->
+            val row = rows.getJSONObject(i)
+            val alert = Alert.values().firstOrNull { it.id == row.getString("tipo") } ?: return@mapNotNull null
+            Point(alert, row.getDouble("lat"), row.getDouble("lon"), row.getInt("total"))
+        }
+    }
+
     fun counts(areas: List<String>): Map<String, Map<Alert, Int>> {
         if (areas.isEmpty()) return emptyMap()
         val rows = JSONArray(call("rl_contagem", JSONObject().put("p_areas", JSONArray(areas))))

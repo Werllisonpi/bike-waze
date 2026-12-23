@@ -18,6 +18,7 @@ import br.com.rotalucro.core.Evaluation
 import br.com.rotalucro.core.Light
 import br.com.rotalucro.core.Offer
 import br.com.rotalucro.core.Speech
+import br.com.rotalucro.ui.MarkActivity
 import java.util.Locale
 
 /**
@@ -92,6 +93,36 @@ class OverlayService : Service() {
         if (shown === offer) view?.append("\n$text")
     }
 
+    private var marker: TextView? = null
+
+    /** Botão 📍 sobre os outros apps enquanto houver rota em andamento. */
+    fun setMarker(visible: Boolean) {
+        if (!visible) {
+            marker?.let { runCatching { windowManager.removeView(it) } }
+            marker = null
+            return
+        }
+        if (marker != null || !Settings.canDrawOverlays(this)) return
+        val button = TextView(this).apply {
+            text = "📍"
+            textSize = 28f
+            contentDescription = "Marcar ponto"
+            setPadding(24, 16, 24, 16)
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 64f }
+            setOnClickListener {
+                startActivity(Intent(this@OverlayService, MarkActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; x = 16 }
+        runCatching { windowManager.addView(button, params); marker = button }
+    }
+
     fun hide() {
         handler.removeCallbacks(hideTask)
         view?.let { runCatching { windowManager.removeView(it) } }
@@ -101,6 +132,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         hide()
+        setMarker(false)
         tts?.shutdown()
         super.onDestroy()
     }

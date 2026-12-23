@@ -63,7 +63,7 @@ fun HistoryScreen(settings: Settings) = Page {
         Button(onClick = { share(context, Reports.csv(records)) }) { Text("CSV") }
         Button(onClick = { share(context, Reports.json(records)) }) { Text("JSON") }
         TextButton(onClick = {
-            if (confirmClear) scope.launch { dao.clear() }
+            if (confirmClear) { settings.endRide(); scope.launch { dao.clear() } }
             confirmClear = !confirmClear
         }) { Text(if (confirmClear) "Confirmar exclusão" else "Apagar tudo") }
     }
@@ -78,17 +78,15 @@ fun HistoryScreen(settings: Settings) = Page {
                 Text("R$ %.2f/km".format(row.value / maxOf(row.km, 0.1)))
                 val start = row.startedAt
                 val end = row.endedAt
-                when {
-                    start == null -> Button(onClick = { scope.launch { dao.start(row.id, System.currentTimeMillis()) } }) {
-                        Text("Iniciar rota")
-                    }
-                    end == null -> Button(onClick = { scope.launch { dao.finish(row.id, System.currentTimeMillis()) } }) {
-                        Text("Finalizar rota")
-                    }
-                    else -> {
-                        Text("Tempo percorrido: ${maxOf((end - start) / 60_000, 1)} min")
-                        RideVote(settings, row)
-                    }
+                if (start != null && end != null) {
+                    Text("Tempo percorrido: ${maxOf((end - start) / 60_000, 1)} min")
+                    RideVote(settings, row)
+                } else {
+                    RidePrepare(
+                        settings, row,
+                        onStart = { scope.launch { dao.start(row.id, System.currentTimeMillis()) } },
+                        onFinish = { scope.launch { dao.finish(row.id, System.currentTimeMillis()) } },
+                    )
                 }
                 Row {
                     listOf(Status.ACCEPTED to "Aceita", Status.REFUSED to "Recusada", Status.IGNORED to "Ignorada")

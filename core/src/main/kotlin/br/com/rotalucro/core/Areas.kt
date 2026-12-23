@@ -54,6 +54,10 @@ object Areas {
         return "$hood|$s".take(100)
     }
 
+    /** Sem votos NÃO significa seguro: só que ninguém informou. */
+    fun summary(counts: Map<Alert, Int>) =
+        if (counts.values.sum() == 0) "sem alertas informados" else badges(counts)
+
     /** "⛰️ 3  🏘️ 0  ⚠️ 1" */
     fun badges(counts: Map<Alert, Int>) = Alert.values().joinToString("  ") { "${it.icon} ${counts[it] ?: 0}" }
 }

@@ -35,6 +35,10 @@ class AreasTest {
         assertNull(Areas.key("Rio", " "))
     }
 
+    @Test fun semDadosNaoDizSeguro() {
+        assertEquals("sem alertas informados", Areas.summary(emptyMap()))
+    }
+
     @Test fun icones() {
         assertEquals("⛰️ 2  🏘️ 0  ⚠️ 0", Areas.badges(mapOf(Alert.HILL to 2)))
     }
