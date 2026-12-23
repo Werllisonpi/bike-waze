@@ -12,12 +12,15 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import br.com.rotalucro.core.Areas
+import br.com.rotalucro.core.Offer
 import br.com.rotalucro.core.OfferDeduper
 import br.com.rotalucro.core.OfferParser
 import br.com.rotalucro.core.ProfitEngine
 import br.com.rotalucro.data.Db
 import br.com.rotalucro.data.OfferEntity
 import br.com.rotalucro.data.Settings
+import br.com.rotalucro.data.Votes
 import br.com.rotalucro.overlay.OverlayService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +94,21 @@ class OfferAccessibilityService : AccessibilityService() {
 
         val evaluation = ProfitEngine.evaluate(offer, settings.profile())
         overlay?.show(offer, evaluation, settings.voice)
+        showAlerts(offer)
         scope.launch { Db.get(applicationContext).offers().insert(OfferEntity.of(offer, evaluation)) }
+    }
+
+    /** Consulta em segundo plano para não atrasar o semáforo. */
+    private fun showAlerts(offer: Offer) {
+        val keys = listOf("Coleta" to offer.pickup, "Entrega" to offer.dropoff).mapNotNull { (label, address) ->
+            Areas.key(settings.city, Areas.neighborhood(address))?.let { label to it }
+        }
+        if (keys.isEmpty()) return
+        scope.launch {
+            val counts = runCatching { Votes.counts(keys.map { it.second }) }.getOrNull() ?: return@launch
+            val text = keys.joinToString("\n") { (label, key) -> "$label: ${Areas.badges(counts[key].orEmpty())}" }
+            handler.post { overlay?.addAlerts(offer, text) }
+        }
     }
 
     private fun collect(node: AccessibilityNodeInfo, out: StringBuilder, depth: Int) {

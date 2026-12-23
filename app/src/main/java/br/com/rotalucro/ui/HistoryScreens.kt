@@ -75,6 +75,21 @@ fun HistoryScreen(settings: Settings) = Page {
             Column(Modifier.padding(12.dp)) {
                 val dot = mapOf("GREEN" to "🟢", "YELLOW" to "🟡", "RED" to "🔴")[row.light].orEmpty()
                 Text("%s %s · R$ %.2f · %.1f km · líq. R$ %.2f".format(dot, r.at.format(hour), r.value, r.km, r.net))
+                Text("R$ %.2f/km".format(row.value / maxOf(row.km, 0.1)))
+                val start = row.startedAt
+                val end = row.endedAt
+                when {
+                    start == null -> Button(onClick = { scope.launch { dao.start(row.id, System.currentTimeMillis()) } }) {
+                        Text("Iniciar rota")
+                    }
+                    end == null -> Button(onClick = { scope.launch { dao.finish(row.id, System.currentTimeMillis()) } }) {
+                        Text("Finalizar rota")
+                    }
+                    else -> {
+                        Text("Tempo percorrido: ${maxOf((end - start) / 60_000, 1)} min")
+                        RideVote(settings, row)
+                    }
+                }
                 Row {
                     listOf(Status.ACCEPTED to "Aceita", Status.REFUSED to "Recusada", Status.IGNORED to "Ignorada")
                         .forEach { (status, label) ->

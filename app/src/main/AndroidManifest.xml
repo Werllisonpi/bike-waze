@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- Sem permissão INTERNET: nada sai do aparelho por este app. -->
+    <!-- Internet só para os votos por bairro (data/Votes.kt). -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>

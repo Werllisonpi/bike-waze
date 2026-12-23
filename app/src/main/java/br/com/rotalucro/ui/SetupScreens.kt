@@ -72,7 +72,7 @@ fun OnboardingScreen(settings: Settings) = Page {
     Text(
         "O RotaLucro usa a Acessibilidade para LER o texto exibido pelo app iFood Entregador: valor, " +
             "distância, tempo e endereços da oferta. Esses dados calculam o lucro estimado e ficam salvos " +
-            "no histórico deste aparelho. Nada é enviado a servidores. O RotaLucro só lê o app do iFood. O app não toca na tela e não aceita " +
+            "no histórico deste aparelho. Para mostrar e registrar alertas, o app envia ao servidor apenas cidade, bairro, os alertas que você votar e um código aleatório do aparelho; nunca endereços completos, nomes ou valores. O RotaLucro só lê o app do iFood. O app não toca na tela e não aceita " +
             "nem recusa pedidos.",
     )
     Text("Atenção: o iFood pode entender o uso de apps auxiliares como uso indevido e desativar contas. Use por sua conta e risco.")
@@ -113,6 +113,7 @@ fun ProfileScreen(settings: Settings) = Page {
         Field(settings, "brakePrice", "Freio (R$, dura 1500 km)", "30")
         Field(settings, "foodPerKm", "Alimentação (R$/km, opcional)", "0")
     }
+    Field(settings, "city", "Sua cidade (para os alertas)", "", numeric = false)
     Field(settings, "dailyGoal", "Meta diária (R$)", "100")
     Field(settings, "targetPerKm", "Meta R$/km (verde)", "2.00")
     Field(settings, "floorPerKm", "R$/km mínimo (abaixo é vermelho)", "1.50")

@@ -32,6 +32,7 @@ class OverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
     private var view: TextView? = null
+    private var shown: Offer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val hideTask = Runnable { hide() }
@@ -82,14 +83,20 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 96 }
 
-        runCatching { windowManager.addView(tv, params); view = tv }
+        runCatching { windowManager.addView(tv, params); view = tv; shown = offer }
         handler.postDelayed(hideTask, 8_000)
+    }
+
+    /** Só acrescenta se o mesmo card ainda estiver na tela. */
+    fun addAlerts(offer: Offer, text: String) {
+        if (shown === offer) view?.append("\n$text")
     }
 
     fun hide() {
         handler.removeCallbacks(hideTask)
         view?.let { runCatching { windowManager.removeView(it) } }
         view = null
+        shown = null
     }
 
     override fun onDestroy() {

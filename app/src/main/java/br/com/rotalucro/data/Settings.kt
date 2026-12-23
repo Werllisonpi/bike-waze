@@ -22,9 +22,16 @@ class Settings(context: Context) {
     var voice: Boolean
         get() = p.getBoolean("voice", false)
         set(v) = p.edit().putBoolean("voice", v).apply()
+    /** Chave nova: quem concordou antes precisa ler o texto que inclui os votos. */
     var consented: Boolean
-        get() = p.getBoolean("consented", false)
-        set(v) = p.edit().putBoolean("consented", v).apply()
+        get() = p.getBoolean("consented_v2", false)
+        set(v) = p.edit().putBoolean("consented_v2", v).apply()
+
+    val city get() = string("city", "")
+
+    /** Identificador aleatório deste aparelho, usado só para não contar voto repetido. */
+    val deviceId: String
+        get() = p.getString("device", null) ?: java.util.UUID.randomUUID().toString().also { put("device", it) }
 
     /** Confirme no seu aparelho: adb shell pm list packages | grep -i ifood */
     /** Só aceita pacotes do iFood: a leitura nunca pode ser apontada para outro app. */

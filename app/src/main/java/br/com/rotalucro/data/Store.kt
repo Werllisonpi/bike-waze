@@ -9,6 +9,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import br.com.rotalucro.core.Evaluation
 import br.com.rotalucro.core.Light
 import br.com.rotalucro.core.Offer
@@ -25,6 +27,7 @@ data class OfferEntity(
     val atMillis: Long, val value: Double, val km: Double, val net: Double,
     val light: String, val status: String = Status.IGNORED.name,
     val pickup: String?, val dropoff: String?,
+    val startedAt: Long? = null, val endedAt: Long? = null,
 ) {
     fun toRecord() = Record(
         LocalDateTime.ofInstant(Instant.ofEpochMilli(atMillis), ZoneId.systemDefault()),
@@ -44,18 +47,28 @@ interface OfferDao {
     @Insert suspend fun insert(o: OfferEntity)
     @Query("SELECT * FROM offers ORDER BY atMillis DESC") fun all(): Flow<List<OfferEntity>>
     @Query("UPDATE offers SET status = :status WHERE id = :id") suspend fun setStatus(id: Long, status: String)
+    @Query("UPDATE offers SET startedAt = :at, status = 'ACCEPTED' WHERE id = :id") suspend fun start(id: Long, at: Long)
+    @Query("UPDATE offers SET endedAt = :at WHERE id = :id") suspend fun finish(id: Long, at: Long)
     @Query("DELETE FROM offers") suspend fun clear()
 }
 
-@Database(entities = [OfferEntity::class], version = 1, exportSchema = false)
+@Database(entities = [OfferEntity::class], version = 2, exportSchema = false)
 abstract class Db : RoomDatabase() {
     abstract fun offers(): OfferDao
 
     companion object {
         @Volatile private var instance: Db? = null
+
+        /** Mantém o histórico de quem já tinha a versão anterior. */
+        private val v2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE offers ADD COLUMN startedAt INTEGER")
+                db.execSQL("ALTER TABLE offers ADD COLUMN endedAt INTEGER")
+            }
+        }
         fun get(c: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "rotalucro.db")
-                .build().also { instance = it }
+                .addMigrations(v2).build().also { instance = it }
         }
     }
 }

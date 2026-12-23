@@ -46,6 +46,12 @@ OCR, print da oferta, detecção automática de aceite/recusa (marque à mão), 
 - Sem total no card, os trechos em km são somados e o overlay avisa.
 - R$/h usa lucro líquido; sem tempo no card, usa velocidade média + 8 min de coleta.
 
+## Alertas por bairro
+Depois de "Iniciar rota" e "Finalizar rota" (aba Histórico), o entregador vota em ladeira, área de risco
+ou assalto/perigo. Totais dos últimos 90 dias aparecem no semáforo e na votação.
+Vai ao servidor (Supabase do bike-waze, tabela `rl_votos`): cidade, bairro, alertas e um código do aparelho.
+Limitação: sem login, um mal-intencionado pode inflar votos. Antes de divulgar, exigir conta.
+
 ## Riscos
 - Termos do iFood: não vi proibição expressa de leitura de tela nos termos de 2025 que consultei,
   mas eles permitem desativar a conta por uso indevido da plataforma.
