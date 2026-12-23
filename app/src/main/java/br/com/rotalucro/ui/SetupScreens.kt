@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +31,10 @@ import androidx.compose.ui.unit.dp
 import br.com.rotalucro.core.OfferParser
 import br.com.rotalucro.core.ProfitEngine
 import br.com.rotalucro.core.Speech
+import br.com.rotalucro.data.Db
+import br.com.rotalucro.data.OfferEntity
 import br.com.rotalucro.data.Settings
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun Page(content: @Composable ColumnScope.() -> Unit) = Column(
@@ -143,6 +147,15 @@ fun CalibrationScreen(settings: Settings) = Page {
     }
     Text(result)
     Button(onClick = { revision++ }) { Text("Recalcular") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var saved by remember(text) { mutableStateOf(false) }
+    Button(enabled = !saved, onClick = {
+        val o = OfferParser(settings.parserRules()).parse(text) ?: return@Button
+        val e = ProfitEngine.evaluate(o, settings.profile())
+        saved = true
+        scope.launch { Db.get(context).offers().insert(OfferEntity.of(o, e)) }
+    }) { Text(if (saved) "Salvo no Histórico" else "Salvar como teste no Histórico") }
 
     Text("Regras avançadas", style = MaterialTheme.typography.titleMedium)
     Field(settings, "moneyRegex", "Regex do valor", settings.parserRules().moneyRegex, numeric = false)
