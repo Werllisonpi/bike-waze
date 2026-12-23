@@ -72,7 +72,7 @@ fun OnboardingScreen(settings: Settings) = Page {
     Text(
         "O RotaLucro usa a Acessibilidade para LER o texto exibido pelo app iFood Entregador: valor, " +
             "distância, tempo e endereços da oferta. Esses dados calculam o lucro estimado e ficam salvos " +
-            "no histórico deste aparelho. Nada é enviado a servidores. O app não toca na tela e não aceita " +
+            "no histórico deste aparelho. Nada é enviado a servidores. O RotaLucro só lê o app do iFood. O app não toca na tela e não aceita " +
             "nem recusa pedidos.",
     )
     Text("Atenção: o iFood pode entender o uso de apps auxiliares como uso indevido e desativar contas. Use por sua conta e risco.")
@@ -147,5 +147,5 @@ fun CalibrationScreen(settings: Settings) = Page {
     Field(settings, "moneyRegex", "Regex do valor", settings.parserRules().moneyRegex, numeric = false)
     Field(settings, "distanceRegex", "Regex da distância", settings.parserRules().distanceRegex, numeric = false)
     Field(settings, "keywords", "Palavras-chave da oferta", settings.parserRules().offerKeywords.joinToString(","), numeric = false)
-    Field(settings, "package", "Pacote do app do iFood", Settings.DEFAULT_PACKAGE, numeric = false)
+    Field(settings, "package", "Pacote do app do iFood (br.com.ifood.…)", Settings.DEFAULT_PACKAGE, numeric = false)
 }

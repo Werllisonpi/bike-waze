@@ -1,6 +1,7 @@
 package br.com.rotalucro.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import br.com.rotalucro.core.BikeCosts
 import br.com.rotalucro.core.Modal
 import br.com.rotalucro.core.MotoCosts
@@ -26,7 +27,13 @@ class Settings(context: Context) {
         set(v) = p.edit().putBoolean("consented", v).apply()
 
     /** Confirme no seu aparelho: adb shell pm list packages | grep -i ifood */
-    val targetPackage get() = string("package", DEFAULT_PACKAGE)
+    /** Só aceita pacotes do iFood: a leitura nunca pode ser apontada para outro app. */
+    val targetPackage get() = string("package", DEFAULT_PACKAGE).trim()
+        .takeIf { it.startsWith("br.com.ifood.") } ?: DEFAULT_PACKAGE
+
+    /** Guarde a referência do listener: o Android a mantém apenas de forma fraca. */
+    fun observe(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        p.registerOnSharedPreferenceChangeListener(listener)
 
     fun profile(): Profile {
         val b = BikeCosts()

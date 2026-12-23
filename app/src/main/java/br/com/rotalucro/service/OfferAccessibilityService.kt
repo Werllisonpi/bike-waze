@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -34,6 +35,15 @@ class OfferAccessibilityService : AccessibilityService() {
     private var bound = false
     private var scheduled = false
 
+    private val onSettingsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "package") restrictToTarget()
+    }
+
+    /** O próprio Android passa a entregar eventos somente do app do iFood. */
+    private fun restrictToTarget() {
+        serviceInfo = serviceInfo?.apply { packageNames = arrayOf(settings.targetPackage) } ?: return
+    }
+
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             overlay = (binder as OverlayService.LocalBinder).service
@@ -43,6 +53,8 @@ class OfferAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         settings = Settings(this)
+        settings.observe(onSettingsChanged)
+        restrictToTarget()
         bound = bindService(Intent(this, OverlayService::class.java), connection, Context.BIND_AUTO_CREATE)
     }
 
