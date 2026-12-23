@@ -19,13 +19,12 @@ class Settings(context: Context) {
     var paused: Boolean
         get() = p.getBoolean("paused", false)
         set(v) = p.edit().putBoolean("paused", v).apply()
-    var voice: Boolean
-        get() = p.getBoolean("voice", false)
-        set(v) = p.edit().putBoolean("voice", v).apply()
+    /** Muda para pedir ao serviço que mostre os ícones de exemplo. */
+    fun requestTest() = p.edit().putLong("test", System.currentTimeMillis()).apply()
     /** Chave nova: quem concordou antes precisa ler o texto que inclui os votos. */
     var consented: Boolean
-        get() = p.getBoolean("consented_v4", false)
-        set(v) = p.edit().putBoolean("consented_v4", v).apply()
+        get() = p.getBoolean("consented_v5", false)
+        set(v) = p.edit().putBoolean("consented_v5", v).apply()
 
     val city get() = string("city", "")
 
@@ -38,6 +37,7 @@ class Settings(context: Context) {
 
     /** Alertas marcados no caminho, para já vir selecionados na votação. */
     fun marks(id: Long) = p.getStringSet("marks_$id", emptySet()).orEmpty()
+    fun setMarks(id: Long, alerts: Set<String>) = p.edit().putStringSet("marks_$id", alerts).apply()
     fun addMark(id: Long, alert: String) = p.edit().putStringSet("marks_$id", marks(id) + alert).apply()
 
     /** Identificador aleatório deste aparelho, usado só para não contar voto repetido. */

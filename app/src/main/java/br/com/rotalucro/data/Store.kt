@@ -26,7 +26,7 @@ import java.time.ZoneId
 data class OfferEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val atMillis: Long, val value: Double, val km: Double, val net: Double,
-    val light: String, val status: String = Status.IGNORED.name,
+    val light: String, val status: String = Status.REFUSED.name,
     val pickup: String?, val dropoff: String?,
     val startedAt: Long? = null, val endedAt: Long? = null,
 ) {
@@ -47,7 +47,8 @@ data class OfferEntity(
 
 @Dao
 interface OfferDao {
-    @Insert suspend fun insert(o: OfferEntity)
+    @Insert suspend fun insert(o: OfferEntity): Long
+    @Query("SELECT * FROM offers WHERE id = :id") suspend fun byId(id: Long): OfferEntity?
     @Query("SELECT * FROM offers ORDER BY atMillis DESC") fun all(): Flow<List<OfferEntity>>
     @Query("UPDATE offers SET status = :status WHERE id = :id") suspend fun setStatus(id: Long, status: String)
     @Query("UPDATE offers SET startedAt = :at, status = 'ACCEPTED' WHERE id = :id") suspend fun start(id: Long, at: Long)

@@ -12,7 +12,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import br.com.rotalucro.core.Alert
 import br.com.rotalucro.core.Areas
+import br.com.rotalucro.core.RideTracker
 import br.com.rotalucro.core.Offer
 import br.com.rotalucro.core.OfferDeduper
 import br.com.rotalucro.core.OfferParser
@@ -22,6 +24,7 @@ import br.com.rotalucro.data.OfferEntity
 import br.com.rotalucro.data.Settings
 import br.com.rotalucro.data.Votes
 import br.com.rotalucro.overlay.OverlayService
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,10 +41,25 @@ class OfferAccessibilityService : AccessibilityService() {
     private var bound = false
     private var scheduled = false
 
+    private val tracker = RideTracker()
+    private var offerId: CompletableDeferred<Long>? = null
+    private var offerSeq = 0
+    private val recheck = Runnable { readScreen() }
+
     private val onSettingsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "package") restrictToTarget()
-        if (key == "ride" || key == "paused" || key == "consented_v4") updateMarker()
+        when (key) {
+            "package" -> restrictToTarget()
+            "ride" -> updateMarker()
+            "paused", "consented_v5" -> { if (!active()) overlay?.hide(); updateMarker() }
+            "test" -> if (active()) {
+                overlay?.showIcons()
+                overlay?.setCounts(mapOf(Alert.HILL to 3, Alert.RISK to 1))
+                handler.postDelayed({ if (!tracker.pending) overlay?.hide() }, 6_000)
+            }
+        }
     }
+
+    private fun active() = settings.consented && !settings.paused
 
     /** O próprio Android passa a entregar eventos somente do app do iFood. */
     private fun restrictToTarget() {
@@ -49,7 +67,7 @@ class OfferAccessibilityService : AccessibilityService() {
     }
 
     private fun updateMarker() {
-        overlay?.setMarker(settings.activeRide != 0L && settings.consented && !settings.paused)
+        overlay?.setMarker(settings.activeRide != 0L && active())
     }
 
     private val connection = object : ServiceConnection {
@@ -68,12 +86,15 @@ class OfferAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Sem consentimento ou pausado: não lê nada.
-        if (!::settings.isInitialized || !settings.consented || settings.paused) {
+        // Sem consentimento ou desligado: não lê nada.
+        if (!::settings.isInitialized || !active()) {
             overlay?.hide()
             return
         }
-        // Agrupa rajadas de eventos em uma leitura a cada 100 ms (sem polling).
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            tracker.clicked((event.text.joinToString(" ") + " " + (event.contentDescription ?: "")))
+        }
+        // Agrupa rajadas de eventos em uma leitura a cada 100 ms.
         if (!scheduled) {
             scheduled = true
             handler.postDelayed(::readScreen, 100)
@@ -82,7 +103,8 @@ class OfferAccessibilityService : AccessibilityService() {
 
     private fun readScreen() {
         scheduled = false
-        if (settings.paused) return
+        handler.removeCallbacks(recheck)
+        if (!active()) return
         val target = settings.targetPackage
         // O card pode estar em uma janela do iFood que não é a ativa.
         val roots = (windows.mapNotNull { it.root } + listOfNotNull(rootInActiveWindow))
@@ -90,34 +112,72 @@ class OfferAccessibilityService : AccessibilityService() {
             .distinctBy { it.windowId }
         val text = StringBuilder().also { sb -> roots.forEach { collect(it, sb, 0) } }.toString()
 
-        val parser = OfferParser(settings.parserRules())
-        val offer = if (parser.looksLikeOffer(text)) parser.parse(text) else null
-        if (offer == null) {
-            deduper.onAbsent(SystemClock.elapsedRealtime())
+        if (text.isBlank()) {
+            // iFood fora da tela: esconde os ícones sem decidir nada.
+            overlay?.hide()
             return
         }
-        if (!deduper.isNew(offer, SystemClock.elapsedRealtime())) return
 
-        val evaluation = ProfitEngine.evaluate(offer, settings.profile())
-        overlay?.show(offer, evaluation, settings.voice)
-        showAlerts(offer)
-        scope.launch { Db.get(applicationContext).offers().insert(OfferEntity.of(offer, evaluation)) }
+        val now = SystemClock.elapsedRealtime()
+        val parser = OfferParser(settings.parserRules())
+        val offer = if (parser.looksLikeOffer(text)) parser.parse(text) else null
+        if (offer != null) {
+            tracker.offerStillThere()
+            if (deduper.isNew(offer, now)) newOffer(offer)
+        } else {
+            deduper.onAbsent(now)
+            if (RideTracker.isFinished(text)) finishRide()
+            when (tracker.noOffer(text, now)) {
+                RideTracker.Result.ACCEPTED -> { overlay?.hide(); acceptRide() }
+                RideTracker.Result.REFUSED, RideTracker.Result.HIDE -> overlay?.hide()
+                RideTracker.Result.NONE -> Unit
+            }
+        }
+        // Só há releitura periódica enquanto uma oferta espera decisão.
+        if (tracker.pending) handler.postDelayed(recheck, 1_000)
     }
 
-    /** Consulta em segundo plano para não atrasar o semáforo. */
-    private fun showAlerts(offer: Offer) {
-        val from = Areas.place(offer.pickup)
+    private fun newOffer(offer: Offer) {
+        tracker.offerShown()
+        val seq = ++offerSeq
+        val id = CompletableDeferred<Long>()
+        offerId = id
+        overlay?.showIcons()
+        val entity = OfferEntity.of(offer, ProfitEngine.evaluate(offer, settings.profile()))
+        scope.launch { id.complete(Db.get(applicationContext).offers().insert(entity)) }
+
         val to = Areas.place(offer.dropoff)
-        val keys = listOfNotNull(
-            Areas.routeKey(settings.city, from.neighborhood, to.neighborhood)?.let { "Percurso" to it },
-            Areas.streetKey(settings.city, to)?.let { "Rua de destino" to it },
-        )
-        if (keys.isEmpty()) return
-        scope.launch {
-            val counts = runCatching { Votes.counts(keys.map { it.second }) }.getOrNull() ?: return@launch
-            val text = keys.joinToString("\n") { (label, key) -> "$label: ${Areas.summary(counts[key].orEmpty())}" }
-            handler.post { overlay?.addAlerts(offer, text) }
+        val key = Areas.streetKey(settings.city, to) ?: Areas.key(settings.city, to.neighborhood)
+        if (key == null) {
+            overlay?.setCounts(null)
+            return
         }
+        scope.launch {
+            val counts = runCatching { Votes.counts(listOf(key))[key].orEmpty() }.getOrNull()
+            handler.post { if (seq == offerSeq) overlay?.setCounts(counts) }
+        }
+    }
+
+    private fun acceptRide() {
+        val pending = offerId ?: return
+        offerId = null
+        scope.launch {
+            val dao = Db.get(applicationContext).offers()
+            val row = dao.byId(pending.await()) ?: return@launch
+            dao.start(row.id, System.currentTimeMillis())
+            val to = Areas.place(row.dropoff)
+            settings.startRide(row.id, listOfNotNull(
+                Areas.routeKey(settings.city, Areas.neighborhood(row.pickup), to.neighborhood),
+                Areas.streetKey(settings.city, to) ?: Areas.key(settings.city, to.neighborhood),
+            ))
+        }
+    }
+
+    private fun finishRide() {
+        val id = settings.activeRide
+        if (id == 0L) return
+        settings.endRide()
+        scope.launch { Db.get(applicationContext).offers().finish(id, System.currentTimeMillis()) }
     }
 
     private fun collect(node: AccessibilityNodeInfo, out: StringBuilder, depth: Int) {

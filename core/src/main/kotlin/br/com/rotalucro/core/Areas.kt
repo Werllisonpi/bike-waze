@@ -4,8 +4,8 @@ import java.text.Normalizer
 
 enum class Alert(val id: String, val icon: String, val title: String) {
     HILL("ladeira", "⛰️", "Ladeira íngreme"),
-    RISK("risco", "🏘️", "Área de risco (comunidade)"),
-    DANGER("perigo", "⚠️", "Assalto ou perigo"),
+    RISK("risco", "🏘️", "Área de risco"),
+    DANGER("perigo", "⚠️", "Área de assalto"),
 }
 
 /** Endereço reduzido: rua SEM número e bairro. O resto é descartado. */

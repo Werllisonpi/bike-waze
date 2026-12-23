@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_description">Lê o texto do card de oferta do iFood Entregador para calcular o lucro estimado. Não toca, não aceita nem recusa pedidos. A leitura é processada no aparelho.</string>
+    <string name="accessibility_description">Lê o texto do texto das telas do iFood Entregador (oferta, coleta e final da corrida) para mostrar alertas e montar o histórico. Não toca, não aceita nem recusa pedidos. A leitura é processada no aparelho.</string>
 </resources>

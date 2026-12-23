@@ -56,6 +56,11 @@ O app não grava número nem complemento do endereço.
 Vai ao servidor (Supabase do bike-waze, tabela `rl_votos`): cidade, bairros, rua sem número, alertas e um código do aparelho.
 Limitação: sem login, um mal-intencionado pode inflar votos. Antes de divulgar, exigir conta.
 
+## Versão 0.5
+Tela com três botões (histórico, ligar/desligar, configurações). Na oferta aparecem só os três ícones com votos.
+Aceite, recusa e fim da corrida são deduzidos da tela (`core/RideTracker.kt`) com frases ainda NÃO confirmadas
+no iFood real. As abas Custos, Calibrar e Repasse e o histórico manual descritos acima saíram.
+
 ## Riscos
 - Termos do iFood: não vi proibição expressa de leitura de tela nos termos de 2025 que consultei,
   mas eles permitem desativar a conta por uso indevido da plataforma.
