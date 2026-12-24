@@ -20,6 +20,9 @@ class Settings(context: Context) {
         get() = p.getBoolean("paused", false)
         set(v) = p.edit().putBoolean("paused", v).apply()
     /** Muda para pedir ao serviço que mostre os ícones de exemplo. */
+    /** O serviço se desativa sozinho (disableSelf), sem deixar nada rodando. */
+    fun requestShutdown() = p.edit().putLong("shutdown", System.currentTimeMillis()).apply()
+
     fun requestTest() = p.edit().putLong("test", System.currentTimeMillis()).apply()
     /** Chave nova: quem concordou antes precisa ler o texto que inclui os votos. */
     var consented: Boolean
@@ -38,6 +41,15 @@ class Settings(context: Context) {
     /** Alertas marcados no caminho, para já vir selecionados na votação. */
     fun marks(id: Long) = p.getStringSet("marks_$id", emptySet()).orEmpty()
     fun setMarks(id: Long, alerts: Set<String>) = p.edit().putStringSet("marks_$id", alerts).apply()
+    fun votes(id: Long): Map<String, Int> = marks(id).associate {
+        it.substringBefore(':') to (it.substringAfter(':', "1").toIntOrNull() ?: 1)
+    }
+
+    /** Texto da última oferta, com números de imóvel escondidos, para ajustar a leitura. */
+    var lastOfferText: String
+        get() = p.getString("lastOffer", "").orEmpty()
+        set(v) = put("lastOffer", v.replace(Regex("""(,\s+|n[º°]\s*)\d+"""), "$1N").take(4_000))
+
     fun addMark(id: Long, alert: String) = p.edit().putStringSet("marks_$id", marks(id) + alert).apply()
 
     /** Identificador aleatório deste aparelho, usado só para não contar voto repetido. */

@@ -13,6 +13,16 @@ class CoreTest {
     private val parser = OfferParser()
     private fun parse(t: String) = parser.parse(t)!!
 
+    /** Textos visíveis em um card real (dez/2026); o destino fica abaixo, fora do print. */
+    @Test fun cardReal() {
+        val o = parse("R$ 7,00\nValor da rota\nDistância\n1,46 km\nTempo\n13 min\nOggi Sorvetes - Rocha Miranda\nAceitar\n81")
+        assertEquals(7.0, o.value, 1e-9)
+        assertEquals(1.46, o.distanceKm, 1e-9)
+        assertEquals(13, o.minutes)
+        assertEquals("Oggi Sorvetes - Rocha Miranda", o.pickup)
+        assertNull(o.dropoff)
+    }
+
     @Test fun cardSimples() {
         val o = parse("Nova rota\nR$ 12,00\n3,2 km\n18 min\nColeta: Pinheiros\nEntrega: Vila Madalena\nAceitar")
         assertEquals(12.0, o.value, 1e-9)

@@ -15,11 +15,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -33,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import br.com.rotalucro.core.Alert
 import br.com.rotalucro.core.Areas
+import br.com.rotalucro.core.Score
 import br.com.rotalucro.core.Status
 import br.com.rotalucro.data.Db
 import br.com.rotalucro.data.OfferEntity
@@ -56,104 +56,91 @@ fun HistoryScreen(settings: Settings) = Page {
     Text("Histórico", style = MaterialTheme.typography.headlineSmall)
     if (rows.isEmpty()) Text("Nenhuma rota oferecida ainda.")
     rows.take(100).forEach { row ->
-        val accepted = row.status == Status.ACCEPTED.name
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val state = when {
-                    !accepted -> "❌ Rota recusada"
-                    row.endedAt == null -> "🛵 Aceita, em andamento"
-                    else -> "✅ Corrida finalizada"
+                    row.status == Status.REFUSED.name -> "❌ Rota recusada"
+                    row.status == Status.IGNORED.name -> "⏳ Sem decisão lida"
+                    row.endedAt == null -> "✅ Rota aceita"
+                    else -> "🏁 Rota finalizada"
                 }
                 Text("$state · ${row.toRecord().at.format(hour)}")
-                Text("R$ %.2f · %.1f km".format(row.value, row.km), style = MaterialTheme.typography.titleMedium)
+                Text("R$ %.2f · %.2f km".format(row.value, row.km), style = MaterialTheme.typography.titleMedium)
                 Text("Coleta: ${row.pickup ?: "não lida"}")
-                Text("Entrega: ${row.dropoff ?: "não lida"}")
-                val start = row.startedAt
-                val end = row.endedAt
-                if (start != null && end != null) {
-                    Text("Tempo: ${maxOf((end - start) / 60_000, 1)} min")
-                    Vote(settings, row)
-                } else if (accepted) {
-                    Text("A votação abre quando a corrida terminar.")
-                }
-                // Correção provisória enquanto a leitura das telas não é confirmada com o iFood real.
-                if (!accepted || end == null) TextButton(onClick = {
-                    scope.launch {
-                        val now = System.currentTimeMillis()
-                        if (!accepted) dao.start(row.id, now) else dao.finish(row.id, now)
-                        if (settings.activeRide == row.id) settings.endRide()
-                    }
-                }) { Text(if (accepted) "Não detectou o fim? Finalizar" else "Detectou errado? Fui eu que fiz") }
+                Text("Destino: ${row.dropoff ?: "ainda não lido"}")
+                Vote(settings, row)
             }
         }
     }
 }
 
+/** Só cliques: o destino vem da leitura da tela, ninguém digita endereço. */
 @Composable
 private fun Vote(settings: Settings, row: OfferEntity) {
     val scope = rememberCoroutineScope()
     val place = Areas.place(row.dropoff)
-    var typed by remember(row.id) { mutableStateOf(place.neighborhood) }
-    var mine by remember(row.id) { mutableStateOf(Alert.values().filter { it.id in settings.marks(row.id) }.toSet()) }
-    var counts by remember(row.id) { mutableStateOf<Map<Alert, Int>?>(null) }
+    val key = Areas.streetKey(settings.city, place) ?: Areas.key(settings.city, place.neighborhood)
+    var saved by remember(row.id) { mutableStateOf(settings.votes(row.id)) }
+    var chosen by remember(row.id) { mutableStateOf(saved) }
+    var scores by remember(row.id) { mutableStateOf<Map<Alert, Score>?>(null) }
     var message by remember(row.id) { mutableStateOf("") }
 
-    if (settings.city.isBlank()) {
-        Text("Preencha sua cidade em Configurações para votar.")
+    if (key == null) {
+        Text(
+            if (settings.city.isBlank()) "Preencha sua cidade em Configurações para votar."
+            else "Sem o destino não dá para votar.",
+        )
         return
     }
-    if (place.neighborhood.isEmpty()) {
-        OutlinedTextField(typed, { typed = it }, label = { Text("Bairro da entrega") })
-    }
-    val hood = typed.takeIf { t -> t.none { it == ',' || it.isDigit() } }.orEmpty()
-    val keys = listOfNotNull(
-        Areas.streetKey(settings.city, place.copy(neighborhood = hood)) ?: Areas.key(settings.city, hood),
-        Areas.routeKey(settings.city, Areas.neighborhood(row.pickup), hood),
-    )
-    LaunchedEffect(row.id, place.neighborhood) {
-        val key = keys.firstOrNull() ?: return@LaunchedEffect
-        runCatching { withContext(Dispatchers.IO) { Votes.counts(listOf(key))[key].orEmpty() } }
-            .onSuccess { counts = it }
+    LaunchedEffect(row.id, key) {
+        runCatching { withContext(Dispatchers.IO) { Votes.scores(key) } }.onSuccess { scores = it }
     }
 
-    Text("Como é o local da entrega? Toque no desenho para curtir (contorno branco = seu voto).")
     Surface(color = Color(0xFF2C2C2C), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             Alert.values().forEach { alert ->
-                val likes = counts?.let { it[alert] ?: 0 }
-                Row(
-                    Modifier
-                        .border(2.dp, if (alert in mine) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
-                        .selectable(selected = alert in mine, enabled = keys.isNotEmpty(),
-                            onClick = {
-                        val before = mine
-                        val next = if (alert in mine) mine - alert else mine + alert
-                        mine = next
-                        scope.launch {
-                            runCatching {
-                                withContext(Dispatchers.IO) {
-                                    keys.forEach { Votes.vote(settings.deviceId, it, next) }
-                                    Votes.counts(listOf(keys.first()))[keys.first()].orEmpty()
-                                }
-                            }.onSuccess {
-                                counts = it
-                                message = "Voto salvo."
-                                settings.setMarks(row.id, next.map { a -> a.id }.toSet())
-                            }.onFailure { mine = before; message = "Sem conexão: tente de novo." }
-                        }
-                    })
-                        .padding(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                val score = scores?.let { it[alert] ?: Score() }
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         painterResource(alert.drawable), contentDescription = alert.title,
-                        modifier = Modifier.size(width = 56.dp, height = 42.dp),
-                        colorFilter = ColorFilter.tint(Color(Areas.color(likes))),
+                        modifier = Modifier.size(width = 50.dp, height = 40.dp),
+                        colorFilter = ColorFilter.tint(Color(Areas.color(score))),
                     )
-                    Text(" ${likes ?: "–"}", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Column {
+                        listOf(1 to "👍 ${score?.likes ?: "–"}", -1 to "👎 ${score?.dislikes ?: "–"}").forEach { (value, text) ->
+                            val selected = chosen[alert.id] == value
+                            Text(
+                                text, color = Color.White, style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier
+                                    .border(2.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
+                                    .selectable(selected = selected) {
+                                        chosen = if (selected) chosen - alert.id else chosen + (alert.id to value)
+                                        message = ""
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
     }
+    if (chosen != saved) Button(onClick = {
+        val next = chosen
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    Alert.values().filter { next[it.id] != saved[it.id] }
+                        .forEach { Votes.vote(settings.deviceId, key, it, next[it.id] ?: 0) }
+                    Votes.scores(key)
+                }
+            }.onSuccess {
+                scores = it
+                saved = next
+                settings.setMarks(row.id, next.map { (id, v) -> "$id:$v" }.toSet())
+                message = "Voto salvo."
+            }.onFailure { message = "Sem conexão: tente de novo." }
+        }
+    }) { Text("Salvar voto") }
     if (message.isNotEmpty()) Text(message)
 }

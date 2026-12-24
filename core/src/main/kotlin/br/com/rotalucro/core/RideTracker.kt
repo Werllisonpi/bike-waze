@@ -34,6 +34,7 @@ class RideTracker(private val goneMs: Long = 1_500, private val decideMs: Long =
         val since = absentSince ?: now.also { absentSince = it }
         if (now - since < goneMs) return Result.NONE
         return when {
+            !accepted && isRefused(screen) -> { pending = false; Result.REFUSED }
             accepted || isAccepted(screen) -> { pending = false; Result.ACCEPTED }
             now - since >= decideMs -> { pending = false; Result.REFUSED }
             else -> Result.HIDE
@@ -44,12 +45,18 @@ class RideTracker(private val goneMs: Long = 1_500, private val decideMs: Long =
         private val acceptedPhrases = listOf(
             "cheguei na coleta", "cheguei no local", "cheguei no restaurante", "cheguei ao restaurante",
             "ir para a coleta", "indo para a coleta", "rota aceita", "coletar pedido",
+            "corrida aceita", "pedido aceito",
         )
         private val finishedPhrases = listOf(
             "entrega finalizada", "rota finalizada", "entrega concluída", "rota concluída",
             "pedido entregue", "corrida finalizada",
         )
 
+        private val refusedPhrases = listOf(
+            "rota recusada", "corrida recusada", "pedido recusado", "você recusou", "rota rejeitada",
+        )
+
+        fun isRefused(screen: String) = screen.lowercase().let { t -> refusedPhrases.any { it in t } }
         fun isAccepted(screen: String) = screen.lowercase().let { t -> acceptedPhrases.any { it in t } }
         fun isFinished(screen: String) = screen.lowercase().let { t -> finishedPhrases.any { it in t } }
     }

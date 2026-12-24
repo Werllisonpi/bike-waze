@@ -8,6 +8,8 @@ enum class Alert(val id: String, val icon: String, val title: String) {
     DANGER("perigo", "⚠️", "Área de assalto"),
 }
 
+data class Score(val likes: Int = 0, val dislikes: Int = 0)
+
 /** Endereço reduzido: rua SEM número e bairro. O resto é descartado. */
 data class Place(val street: String, val neighborhood: String) {
     fun compact(): String? = listOf(street, neighborhood).filter { it.isNotEmpty() }
@@ -59,16 +61,19 @@ object Areas {
         if (counts.values.sum() == 0) "sem alertas informados" else badges(counts)
 
     /**
-     * Cor do ícone (ARGB) conforme as curtidas: verde (ninguém avisou), amarelo, laranja, vermelho.
-     * null = sem informação (destino não lido ou sem conexão): cinza, nunca verde.
+     * Cor do ícone (ARGB) pelo saldo dos votos: só curtidas vai ao vermelho, só descurtidas ao verde.
+     * Com menos de 10 votos a cor fica perto do amarelo, para um voto isolado (ou falso) pesar pouco.
+     * Sem votos ou sem destino: cinza.
      */
-    fun color(likes: Int?): Int = when {
-        likes == null -> 0xFF8A8A8A
-        likes <= 0 -> 0xFF2EB85C
-        likes <= 2 -> 0xFFF9B700
-        likes <= 4 -> 0xFFF57C00
-        else -> 0xFFE53935
-    }.toInt()
+    fun color(score: Score?): Int {
+        val total = score?.let { it.likes + it.dislikes } ?: 0
+        if (score == null || total == 0) return 0xFF8A8A8A.toInt()
+        val t = (score.likes - score.dislikes).toDouble() / maxOf(total, 10)
+        val yellow = intArrayOf(249, 183, 0)
+        val end = if (t >= 0) intArrayOf(229, 57, 53) else intArrayOf(46, 184, 92)
+        val c = IntArray(3) { (yellow[it] + (end[it] - yellow[it]) * kotlin.math.abs(t)).toInt() }
+        return (0xFF shl 24) or (c[0] shl 16) or (c[1] shl 8) or c[2]
+    }
 
     /** "⛰️ 3  🏘️ 0  ⚠️ 1" */
     fun badges(counts: Map<Alert, Int>) = Alert.values().joinToString("  ") { "${it.icon} ${counts[it] ?: 0}" }

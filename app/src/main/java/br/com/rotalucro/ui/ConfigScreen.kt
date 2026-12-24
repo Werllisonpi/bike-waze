@@ -48,14 +48,14 @@ fun ConfigScreen(settings: Settings, resume: Int) = Page {
     var city by remember { mutableStateOf(settings.city) }
     var confirm by remember { mutableStateOf(false) }
     val location = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
-    val accessibility = remember(resume) { accessibilityOn(context) }
+    var accessibility by remember(resume) { mutableStateOf(accessibilityOn(context)) }
     val overlay = remember(resume) { SystemSettings.canDrawOverlays(context) }
 
     Text("Configurações", style = MaterialTheme.typography.headlineSmall)
     Text(
         "O RotaLucro usa a Acessibilidade para LER o texto das telas do app iFood Entregador (oferta, coleta " +
             "e final da corrida) e perceber o toque em Aceitar ou Recusar. Ele guarda no aparelho valor, " +
-            "distância, tempo, ruas sem número e bairros. Para os alertas, envia ao servidor cidade, bairros, " +
+            "distância, tempo, ruas sem número, bairros e o texto da última oferta. Para os alertas, envia ao servidor cidade, bairros, " +
             "rua de destino sem número, seus votos, pontos que você marcar (cerca de 100 m) e um código " +
             "aleatório do aparelho. Não toca na tela nem aceita ou recusa pedidos. O iFood pode considerar " +
             "apps auxiliares como uso indevido e desativar contas: use por sua conta e risco.",
@@ -83,8 +83,18 @@ fun ConfigScreen(settings: Settings, resume: Int) = Page {
     OutlinedTextField(city, { city = it; settings.put("city", it) }, label = { Text("Sua cidade") },
         modifier = Modifier.fillMaxWidth())
     Button(onClick = { settings.requestTest() }) { Text("Testar os ícones na tela") }
-    Text("Cor dos desenhos: verde = 0 curtidas, amarelo = 1 ou 2, laranja = 3 ou 4, vermelho = 5 ou mais. " +
-        "Verde quer dizer que ninguém avisou, não garante que o lugar é seguro. Cinza = sem informação.")
+    Text("👍 = tem no destino, 👎 = não tem. Só curtidas leva o desenho ao vermelho, só descurtidas ao verde, " +
+        "empate fica amarelo. Cinza = ninguém votou. A cor é opinião de outros entregadores, não garantia.")
+
+    Text("Usar app de banco", style = MaterialTheme.typography.titleMedium)
+    Text("Desliga o serviço de Acessibilidade por completo. Para voltar a usar, ative de novo nesta tela.")
+    Button(enabled = accessibility, onClick = { settings.requestShutdown(); accessibility = false }) {
+        Text("Desligar Acessibilidade")
+    }
+    TextButton(onClick = {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, settings.lastOfferText)
+        context.startActivity(Intent.createChooser(send, "Enviar texto"))
+    }) { Text("Enviar o texto da última oferta (confira e apague nomes antes)") }
     TextButton(onClick = {
         if (confirm) { settings.endRide(); scope.launch { Db.get(context).offers().clear() } }
         confirm = !confirm

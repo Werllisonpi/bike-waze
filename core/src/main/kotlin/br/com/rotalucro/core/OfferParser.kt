@@ -35,7 +35,7 @@ class OfferParser(private val rules: ParserRules = ParserRules()) {
             value = value,
             distanceKm = km,
             minutes = parseMinutes(joined),
-            pickup = parseAddress(lines, "coleta|retirada|retirar"),
+            pickup = parseAddress(lines, "coleta|retirada|retirar") ?: stopAfterTime(lines),
             dropoff = parseAddress(lines, "entrega|entregar|destino"),
             distanceSummed = summed,
             rawText = joined,
@@ -82,6 +82,13 @@ class OfferParser(private val rules: ParserRules = ParserRules()) {
     private fun parseMinutes(text: String): Int? {
         hours.find(text)?.let { return it.groupValues[1].toInt() * 60 + (it.groupValues[2].toIntOrNull() ?: 0) }
         return mins.find(text)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    /** Card real: "Tempo", "13 min" e logo abaixo o local de coleta ("Loja - Bairro"). */
+    private fun stopAfterTime(lines: List<String>): String? {
+        val i = lines.indexOfFirst { mins.matches(it) }
+        val next = if (i < 0) null else lines.getOrNull(i + 1)
+        return next?.takeIf { " - " in it && !money.containsMatchIn(it) && !distance.containsMatchIn(it) }
     }
 
     /** Aceita "Coleta: Rua X" ou o rótulo sozinho seguido da linha com o endereço. */

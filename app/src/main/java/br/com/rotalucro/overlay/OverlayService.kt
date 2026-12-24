@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import br.com.rotalucro.core.Alert
 import br.com.rotalucro.core.Areas
+import br.com.rotalucro.core.Score
 import br.com.rotalucro.ui.drawable
 import br.com.rotalucro.ui.MarkActivity
 
@@ -26,7 +27,7 @@ class OverlayService : Service() {
     private val binder = LocalBinder()
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
     private var view: View? = null
-    private var cells = emptyMap<Alert, Pair<ImageView, TextView>>()
+    private var cells = emptyMap<Alert, Triple<ImageView, TextView, TextView>>()
     private var marker: View? = null
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -60,22 +61,28 @@ class OverlayService : Service() {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 contentDescription = alert.title
             }
-            val number = label("…", 15f)
+            val likes = label("👍 …", 13f)
+            val dislikes = label("👎 …", 13f)
+            val numbers = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(likes)
+                addView(dislikes)
+            }
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                addView(icon, LinearLayout.LayoutParams(dp(62), dp(46)))
-                addView(number, LinearLayout.LayoutParams(dp(26), LinearLayout.LayoutParams.WRAP_CONTENT))
+                addView(icon, LinearLayout.LayoutParams(dp(54), dp(46)))
+                addView(numbers, LinearLayout.LayoutParams(dp(48), LinearLayout.LayoutParams.WRAP_CONTENT))
             }
             row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            icon to number
+            Triple(icon, likes, dislikes)
         }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(4))
             background = GradientDrawable().apply { setColor(Color.rgb(44, 44, 44)); cornerRadius = dp(16).toFloat() }
             addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(label("curtidas no destino · verde = ninguém avisou", 10f))
+            addView(label("destino: 👍 tem · 👎 não tem", 10f))
         }
         paint(null, loading = true)
         val window = params(Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, dp(36)).apply {
@@ -85,13 +92,15 @@ class OverlayService : Service() {
     }
 
     /** null = destino não identificado ou sem conexão. */
-    fun setCounts(counts: Map<Alert, Int>?) = paint(counts, loading = false)
+    fun setScores(scores: Map<Alert, Score>?) = paint(scores, loading = false)
 
-    private fun paint(counts: Map<Alert, Int>?, loading: Boolean) {
+    private fun paint(scores: Map<Alert, Score>?, loading: Boolean) {
+        val empty = if (loading) "…" else "–"
         cells.forEach { (alert, cell) ->
-            val likes = counts?.let { it[alert] ?: 0 }
-            cell.first.setColorFilter(Areas.color(likes))
-            cell.second.text = likes?.toString() ?: if (loading) "…" else "–"
+            val score = scores?.let { it[alert] ?: Score() }
+            cell.first.setColorFilter(Areas.color(score))
+            cell.second.text = "👍 ${score?.likes ?: empty}"
+            cell.third.text = "👎 ${score?.dislikes ?: empty}"
         }
     }
 

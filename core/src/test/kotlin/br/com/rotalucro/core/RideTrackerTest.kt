@@ -38,6 +38,12 @@ class RideTrackerTest {
         assertTrue(t.pending)
     }
 
+    @Test fun telaVermelha() {
+        val t = shown()
+        t.noOffer("", 0)
+        assertEquals(Result.REFUSED, t.noOffer("Rota recusada", 1_500))
+    }
+
     @Test fun telaFinal() {
         assertTrue(RideTracker.isFinished("Entrega finalizada!"))
         assertFalse(RideTracker.isFinished("Finalizar entrega"))

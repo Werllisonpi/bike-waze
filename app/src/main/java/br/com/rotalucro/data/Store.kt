@@ -26,7 +26,7 @@ import java.time.ZoneId
 data class OfferEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val atMillis: Long, val value: Double, val km: Double, val net: Double,
-    val light: String, val status: String = Status.REFUSED.name,
+    val light: String, val status: String = Status.IGNORED.name,
     val pickup: String?, val dropoff: String?,
     val startedAt: Long? = null, val endedAt: Long? = null,
 ) {

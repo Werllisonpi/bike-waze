@@ -33,7 +33,7 @@ object ProfitEngine {
  * Evita anunciar o mesmo card várias vezes SEM atrasar o primeiro anúncio.
  * Um card igual só volta a contar se sumiu por [debounceMs] ou após [maxAgeMs].
  */
-class OfferDeduper(private val debounceMs: Long = 600, private val maxAgeMs: Long = 60_000) {
+class OfferDeduper(private val debounceMs: Long = 600, private val maxAgeMs: Long = 180_000) {
     private var key: String? = null
     private var shownAt = 0L
     private var absentSince: Long? = null

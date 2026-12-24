@@ -1,12 +1,13 @@
 package br.com.rotalucro.data
 
 import br.com.rotalucro.core.Alert
+import br.com.rotalucro.core.Score
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Chave pública: a tabela só é acessível pelas funções rl_votar e rl_contagem. Chamar fora da thread principal. */
+/** Chave pública: a tabela só é acessível pelas funções rl_opinar e rl_placar. Chamar fora da thread principal. */
 object Votes {
     private const val BASE = "https://vexpdaupxagseykkckgd.supabase.co/rest/v1/rpc/"
     private const val KEY = "sb_publishable_N6vBOqyVQzSepNhpt1Rheg_vvf-u_J9"
@@ -28,9 +29,10 @@ object Votes {
         }
     }
 
-    fun vote(device: String, area: String, alerts: Set<Alert>) {
-        call("rl_votar", JSONObject().put("p_aparelho", device).put("p_area", area)
-            .put("p_tipos", JSONArray(alerts.map { it.id })))
+    /** value: 1 curtida, -1 descurtida, 0 retira. */
+    fun vote(device: String, area: String, alert: Alert, value: Int) {
+        call("rl_opinar", JSONObject().put("p_aparelho", device).put("p_area", area)
+            .put("p_tipo", alert.id).put("p_voto", value))
     }
 
     data class Point(val alert: Alert, val lat: Double, val lon: Double, val total: Int)
@@ -52,15 +54,12 @@ object Votes {
         }
     }
 
-    fun counts(areas: List<String>): Map<String, Map<Alert, Int>> {
-        if (areas.isEmpty()) return emptyMap()
-        val rows = JSONArray(call("rl_contagem", JSONObject().put("p_areas", JSONArray(areas))))
-        val out = mutableMapOf<String, MutableMap<Alert, Int>>()
-        for (i in 0 until rows.length()) {
+    fun scores(area: String): Map<Alert, Score> {
+        val rows = JSONArray(call("rl_placar", JSONObject().put("p_areas", JSONArray(listOf(area)))))
+        return (0 until rows.length()).mapNotNull { i ->
             val row = rows.getJSONObject(i)
-            val alert = Alert.values().firstOrNull { it.id == row.getString("tipo") } ?: continue
-            out.getOrPut(row.getString("area")) { mutableMapOf() }[alert] = row.getInt("total")
-        }
-        return out
+            val alert = Alert.values().firstOrNull { it.id == row.getString("tipo") } ?: return@mapNotNull null
+            alert to Score(row.getInt("curtidas"), row.getInt("descurtidas"))
+        }.toMap()
     }
 }

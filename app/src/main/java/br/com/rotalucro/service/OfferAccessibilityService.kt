@@ -15,6 +15,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import br.com.rotalucro.core.Alert
 import br.com.rotalucro.core.Areas
 import br.com.rotalucro.core.RideTracker
+import br.com.rotalucro.core.Score
+import br.com.rotalucro.core.Status
 import br.com.rotalucro.core.Offer
 import br.com.rotalucro.core.OfferDeduper
 import br.com.rotalucro.core.OfferParser
@@ -50,10 +52,11 @@ class OfferAccessibilityService : AccessibilityService() {
         when (key) {
             "package" -> restrictToTarget()
             "ride" -> updateMarker()
+            "shutdown" -> { overlay?.hide(); overlay?.setMarker(false); disableSelf() }
             "paused", "consented_v5" -> { if (!active()) overlay?.hide(); updateMarker() }
             "test" -> if (active()) {
                 overlay?.showIcons()
-                overlay?.setCounts(mapOf(Alert.HILL to 6, Alert.RISK to 2))
+                overlay?.setScores(mapOf(Alert.HILL to Score(100, 0), Alert.RISK to Score(0, 100), Alert.DANGER to Score(3, 1)))
                 handler.postDelayed({ if (!tracker.pending) overlay?.hide() }, 6_000)
             }
         }
@@ -110,7 +113,9 @@ class OfferAccessibilityService : AccessibilityService() {
         val roots = (windows.mapNotNull { it.root } + listOfNotNull(rootInActiveWindow))
             .filter { it.packageName?.toString() == target }
             .distinctBy { it.windowId }
-        val text = StringBuilder().also { sb -> roots.forEach { collect(it, sb, 0) } }.toString()
+        fun read(hidden: Boolean) =
+            StringBuilder().also { sb -> roots.forEach { collect(it, sb, 0, hidden) } }.toString()
+        var text = read(hidden = false)
 
         if (text.isBlank()) {
             // iFood fora da tela: esconde os ícones sem decidir nada.
@@ -120,16 +125,23 @@ class OfferAccessibilityService : AccessibilityService() {
 
         val now = SystemClock.elapsedRealtime()
         val parser = OfferParser(settings.parserRules())
-        val offer = if (parser.looksLikeOffer(text)) parser.parse(text) else null
+        // No card, lê também o que está abaixo da rolagem (endereço do destino).
+        val isCard = parser.looksLikeOffer(text)
+        if (isCard) text = read(hidden = true)
+        val offer = if (isCard) parser.parse(text) else null
         if (offer != null) {
             tracker.offerStillThere()
-            if (deduper.isNew(offer, now)) newOffer(offer)
+            if (deduper.isNew(offer, now)) {
+                settings.lastOfferText = text
+                newOffer(offer)
+            }
         } else {
             deduper.onAbsent(now)
             if (RideTracker.isFinished(text)) finishRide()
             when (tracker.noOffer(text, now)) {
                 RideTracker.Result.ACCEPTED -> { overlay?.hide(); acceptRide() }
-                RideTracker.Result.REFUSED, RideTracker.Result.HIDE -> overlay?.hide()
+                RideTracker.Result.REFUSED -> { overlay?.hide(); refuseRide() }
+                RideTracker.Result.HIDE -> overlay?.hide()
                 RideTracker.Result.NONE -> Unit
             }
         }
@@ -138,6 +150,7 @@ class OfferAccessibilityService : AccessibilityService() {
     }
 
     private fun newOffer(offer: Offer) {
+        if (tracker.pending) refuseRide()
         tracker.offerShown()
         val seq = ++offerSeq
         val id = CompletableDeferred<Long>()
@@ -149,12 +162,12 @@ class OfferAccessibilityService : AccessibilityService() {
         val to = Areas.place(offer.dropoff)
         val key = Areas.streetKey(settings.city, to) ?: Areas.key(settings.city, to.neighborhood)
         if (key == null) {
-            overlay?.setCounts(null)
+            overlay?.setScores(null)
             return
         }
         scope.launch {
-            val counts = runCatching { Votes.counts(listOf(key))[key].orEmpty() }.getOrNull()
-            handler.post { if (seq == offerSeq) overlay?.setCounts(counts) }
+            val scores = runCatching { Votes.scores(key) }.getOrNull()
+            handler.post { if (seq == offerSeq) overlay?.setScores(scores) }
         }
     }
 
@@ -173,6 +186,12 @@ class OfferAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun refuseRide() {
+        val pending = offerId ?: return
+        offerId = null
+        scope.launch { Db.get(applicationContext).offers().setStatus(pending.await(), Status.REFUSED.name) }
+    }
+
     private fun finishRide() {
         val id = settings.activeRide
         if (id == 0L) return
@@ -180,11 +199,11 @@ class OfferAccessibilityService : AccessibilityService() {
         scope.launch { Db.get(applicationContext).offers().finish(id, System.currentTimeMillis()) }
     }
 
-    private fun collect(node: AccessibilityNodeInfo, out: StringBuilder, depth: Int) {
-        if (depth > 40 || out.length > 8_000 || !node.isVisibleToUser) return
+    private fun collect(node: AccessibilityNodeInfo, out: StringBuilder, depth: Int, hidden: Boolean) {
+        if (depth > 40 || out.length > 8_000 || (!hidden && !node.isVisibleToUser)) return
         val label = node.text?.takeIf { it.isNotBlank() } ?: node.contentDescription
         if (!label.isNullOrBlank()) out.appendLine(label)
-        for (i in 0 until node.childCount) node.getChild(i)?.let { collect(it, out, depth + 1) }
+        for (i in 0 until node.childCount) node.getChild(i)?.let { collect(it, out, depth + 1, hidden) }
     }
 
     override fun onInterrupt() { overlay?.hide() }
